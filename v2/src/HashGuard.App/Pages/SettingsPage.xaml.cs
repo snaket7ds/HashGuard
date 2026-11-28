@@ -179,22 +179,6 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    /// <summary>Copies a key to the clipboard (a PasswordBox doesn't allow copying).</summary>
-    private void CopyKey_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: PasswordBox box } button && box.Password.Trim() is { Length: > 0 } key)
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(key);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            button.Content = "Copied";
-            var timer = DispatcherQueue.CreateTimer();
-            timer.Interval = TimeSpan.FromSeconds(2);
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) => button.Content = "Copy";
-            timer.Start();
-        }
-    }
 
     private void ShowBackupStatus(string text)
     {
@@ -271,6 +255,8 @@ public sealed partial class SettingsPage : Page
             ViewModel.Load();
             VirusTotalKeyBox.Password = ViewModel.VirusTotalKey;
             MetaDefenderKeyBox.Password = ViewModel.MetaDefenderKey;
+            VirusTotalKeyText.Text = ViewModel.VirusTotalKey;
+            MetaDefenderKeyText.Text = ViewModel.MetaDefenderKey;
             loading = false;
             App.MainWindow?.ApplyTheme(HashGuard.App.ViewModels.SettingsViewModel.ThemeOf(HashGuard.App.Services.AppServices.Instance.Settings));
             ShowBackupStatus($"Imported the backup from {imported.BackedUpAt.LocalDateTime:g}: {imported.IgnoredFiles} ignored files, {imported.IgnoredLocations} ignored locations."
@@ -282,12 +268,37 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    /// <summary>Shows or hides a saved key. The box's own eye only appears for typed text.</summary>
+    /// <summary>
+    /// "Show" swaps the hidden key box for a plain text box with the key in it, where Ctrl+C,
+    /// right-click Copy and editing work (a PasswordBox never allows copying, and Windows hides its
+    /// eye for a key the app filled in). The PasswordBox stays the one that saves.
+    /// </summary>
     private void ShowKey_Changed(object sender, RoutedEventArgs e)
     {
-        if (sender is CheckBox { Tag: PasswordBox box } show)
+        if (sender is not CheckBox { Tag: TextBox { Tag: PasswordBox box } text } show)
         {
-            box.PasswordRevealMode = show.IsChecked == true ? PasswordRevealMode.Visible : PasswordRevealMode.Peek;
+            return;
+        }
+
+        if (show.IsChecked == true)
+        {
+            text.Text = box.Password;
+            box.Visibility = Visibility.Collapsed;
+            text.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            text.Visibility = Visibility.Collapsed;
+            box.Visibility = Visibility.Visible;
+        }
+    }
+
+    /// <summary>Typing or pasting in the shown key goes to the key box, which saves it.</summary>
+    private void KeyText_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (sender is TextBox { Visibility: Visibility.Visible, Tag: PasswordBox box } text && box.Password != text.Text)
+        {
+            box.Password = text.Text;
         }
     }
 

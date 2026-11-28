@@ -78,11 +78,13 @@
                                     </Grid.ColumnDefinitions>
                                     <PasswordBox x:Name="VirusTotalKeyBox" Header="API key" PlaceholderText="Paste your VirusTotal API key" Width="520"
                                                  PasswordRevealMode="Peek" PasswordChanged="VirusTotalKey_Changed" />
+                                    <!-- Shown instead of the box above while "Show" is ticked: a PasswordBox never allows copying. -->
+                                    <TextBox x:Name="VirusTotalKeyText" Header="API key" PlaceholderText="Paste your VirusTotal API key" Width="520" Visibility="Collapsed"
+                                             IsSpellCheckEnabled="False" FontFamily="Consolas" TextChanged="KeyText_Changed" Tag="{x:Bind VirusTotalKeyBox}" />
                                     <!-- Windows hides the eye for a key the app filled in itself, so a saved key needs this to be seen. -->
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                                        <CheckBox Content="Show" MinWidth="0" Tag="{x:Bind VirusTotalKeyBox}"
+                                        <CheckBox Content="Show" MinWidth="0" Tag="{x:Bind VirusTotalKeyText}"
                                                   Checked="ShowKey_Changed" Unchecked="ShowKey_Changed" AutomationProperties.Name="Show VirusTotal API key" />
-                                        <Button Content="Copy" Tag="{x:Bind VirusTotalKeyBox}" Click="CopyKey_Click" AutomationProperties.Name="Copy VirusTotal API key" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.VirusTotalKeyStatus, Mode=OneWay}" Style="{StaticResource RowHintStyle}" />
@@ -142,10 +144,12 @@
                                     </Grid.ColumnDefinitions>
                                     <PasswordBox x:Name="MetaDefenderKeyBox" Header="API key" PlaceholderText="Paste your MetaDefender API key" Width="520"
                                                  PasswordRevealMode="Peek" PasswordChanged="MetaDefenderKey_Changed" />
+                                    <!-- Shown instead of the box above while "Show" is ticked: a PasswordBox never allows copying. -->
+                                    <TextBox x:Name="MetaDefenderKeyText" Header="API key" PlaceholderText="Paste your MetaDefender API key" Width="520" Visibility="Collapsed"
+                                             IsSpellCheckEnabled="False" FontFamily="Consolas" TextChanged="KeyText_Changed" Tag="{x:Bind MetaDefenderKeyBox}" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                                        <CheckBox Content="Show" MinWidth="0" Tag="{x:Bind MetaDefenderKeyBox}"
+                                        <CheckBox Content="Show" MinWidth="0" Tag="{x:Bind MetaDefenderKeyText}"
                                                   Checked="ShowKey_Changed" Unchecked="ShowKey_Changed" AutomationProperties.Name="Show MetaDefender API key" />
-                                        <Button Content="Copy" Tag="{x:Bind MetaDefenderKeyBox}" Click="CopyKey_Click" AutomationProperties.Name="Copy MetaDefender API key" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.MetaDefenderKeyStatus, Mode=OneWay}" Style="{StaticResource RowHintStyle}" />
@@ -538,7 +542,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Back up or import settings" Style="{StaticResource RowTitleStyle}" />
-                                <TextBlock Text="Saves your settings, API keys and ignored files and locations to one file. The keys in it only work for your Windows account; to move them to another PC, use Copy beside each key under Scanning and paste them there."
+                                <TextBlock Text="Saves your settings, API keys and ignored files and locations to one file. The keys in it only work for your Windows account; to move them to another PC, tick Show beside each key under Scanning, copy them and paste them there."
                                            Style="{StaticResource RowHintStyle}" />
                                 <TextBlock x:Name="BackupStatus" Style="{StaticResource RowHintStyle}" Visibility="Collapsed" />
                             </StackPanel>
