@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HashGuard.App.Services;
@@ -236,6 +236,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             AutoBlockOutcome.AutoBlockOff => $"{name} is no longer allowed. Automatic blocking is off (Firewall tab), so block it on the Firewall page.",
             AutoBlockOutcome.NotScanned => $"{name} is no longer allowed, but HashGuard has no scan result for it now, so it wasn't blocked. Scan it, or block it on the Firewall page.",
             AutoBlockOutcome.NotMalicious => $"{name} is no longer allowed. Its latest scan doesn't flag it malicious, so it wasn't blocked; it will be if a scan does.",
+            AutoBlockOutcome.TrustedSigner => $"{name} is no longer allowed. It's signed by a publisher on your trusted list, so it isn't blocked automatically; block it on the Firewall page if you want.",
             AutoBlockOutcome.FileMissing => $"{name} is no longer allowed. Its file isn't there any more, so there's nothing to block.",
             AutoBlockOutcome.Failed => $"{name} is no longer allowed, but Windows Firewall refused the block. See the firewall log, or block it on the Firewall page.",
             _ => $"{name} is no longer allowed.",

@@ -46,6 +46,8 @@ public enum AutoBlockOutcome
     AlreadyBlocked,
     AlreadyTried,
     NotMalicious,
+    /// <summary>Validly signed by a publisher on the trusted list: never blocked automatically.</summary>
+    TrustedSigner,
     NotScanned,
     FileMissing,
     Allowed,
@@ -596,6 +598,7 @@ public sealed class NetworkMonitor : IDisposable
     {
         AutoBlockOutcome.AlreadyBlocked or AutoBlockOutcome.AlreadyTried => "already blocked",
         AutoBlockOutcome.NotMalicious => "not flagged malicious now, so not blocked",
+        AutoBlockOutcome.TrustedSigner => "signed by a trusted publisher, so not blocked automatically",
         AutoBlockOutcome.NotScanned => "no scan result, so not blocked",
         AutoBlockOutcome.FileMissing => "the file isn't there",
         AutoBlockOutcome.AutoBlockOff => "automatic blocking is off",
@@ -603,6 +606,7 @@ public sealed class NetworkMonitor : IDisposable
         AutoBlockOutcome.Failed => "Windows Firewall refused the block",
         _ => "not blocked",
     };
+
 
     private bool TryAutoBlock(string path, NetworkMonitorSettings settings) =>
         TryAutoBlockOutcome(path, settings, hashIfUnknown: false) == AutoBlockOutcome.Blocked;
@@ -653,6 +657,14 @@ public sealed class NetworkMonitor : IDisposable
         if (verdict.Kind != NetworkVerdictKind.Malicious)
         {
             return verdict.Kind == NetworkVerdictKind.NotScanned ? AutoBlockOutcome.NotScanned : AutoBlockOutcome.NotMalicious;
+        }
+
+        // A file with a valid signature from a publisher on your trusted list (Microsoft Windows,
+        // for example) is never blocked automatically: it's still listed for you to review, and
+        // you can block it yourself.
+        if (Assess(path, settings) is { Signed: true, TrustedPublisher: true })
+        {
+            return AutoBlockOutcome.TrustedSigner;
         }
 
         if (hashCache.TryGetKnownHash(path, out var sha256) && HashGuardLogic.IsAutoBlockException(settings.AutoBlockExceptions, path, sha256))

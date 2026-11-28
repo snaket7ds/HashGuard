@@ -85,12 +85,17 @@ public sealed class MetaDefenderProvider : IReputationProvider, IDisposable
         var scanResults = JsonPath.ReadElement(root, "scan_results");
         var detected = JsonPath.ReadInt(scanResults, "total_detected_avs");
         var total = JsonPath.ReadInt(scanResults, "total_avs");
-        var verdict = JsonPath.ReadString(scanResults, "scan_all_result_a") ?? JsonPath.ReadString(scanResults, "scan_all_result_i") ?? "";
+        var verdict = (JsonPath.ReadString(scanResults, "scan_all_result_a") ?? "").Trim();
+        var verdictCode = JsonPath.ReadInt(scanResults, "scan_all_result_i");
         var threatName = JsonPath.ReadString(scanResults, "threat_name") ?? "";
 
+        // A clean file's verdict is "No Threat Detected" or "Not Infected": the latter contains
+        // "infected", so only exact verdicts count (and the numeric code: 1 infected, 2 suspicious).
         if (detected > 0
-            || verdict.Contains("infected", StringComparison.OrdinalIgnoreCase)
-            || verdict.Contains("malicious", StringComparison.OrdinalIgnoreCase))
+            || verdictCode is 1 or 2
+            || verdict.Equals("Infected", StringComparison.OrdinalIgnoreCase)
+            || verdict.Equals("Suspicious", StringComparison.OrdinalIgnoreCase)
+            || verdict.Equals("Malicious", StringComparison.OrdinalIgnoreCase))
         {
             if (!result.IsDetection)
             {

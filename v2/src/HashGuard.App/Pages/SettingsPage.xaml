@@ -325,7 +325,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Block programs flagged as malicious automatically" Style="{StaticResource RowTitleStyle}" />
-                                <TextBlock Text="As soon as a scan finds a program malicious, HashGuard blocks its internet access in Windows Firewall, online or not. It stays blocked unless you whitelist it on the Firewall page; ignoring it after a scan only stops it being flagged. Unblocking it without whitelisting lasts until the program closes; then it's blocked again. Needs HashGuard to run as administrator."
+                                <TextBlock Text="As soon as a scan finds a program malicious, HashGuard blocks its internet access in Windows Firewall, online or not. It stays blocked unless you whitelist it on the Firewall page; ignoring it after a scan only stops it being flagged. Programs validly signed by a publisher on your Trusted publishers list are never blocked automatically. Unblocking it without whitelisting lasts until the program closes; then it's blocked again. Needs HashGuard to run as administrator."
                                            Style="{StaticResource RowHintStyle}" />
                                 <TextBlock Text="Paused: this copy isn't running as administrator. Turn on Run as administrator under General." Style="{StaticResource RowHintStyle}" Foreground="{ThemeResource AttentionTextBrush}"
                                            Visibility="{x:Bind local:SettingsPage.VisibleWhenNot(ViewModel.IsElevated)}" />

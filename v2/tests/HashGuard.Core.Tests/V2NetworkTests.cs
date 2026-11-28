@@ -239,6 +239,33 @@ internal static class V2NetworkTests
             True(listed.AllowedByYou);
             False(listed.Online);
         })),
+        ("Network: a file signed by a trusted publisher is never blocked automatically, however flagged", () => WithTemp(dir =>
+        {
+            var windowsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+            var cache = new HashCache();
+            var sha = FileHash.Sha256FileAsync(windowsFile).GetAwaiter().GetResult();
+            cache.Set(new ScanResult(windowsFile, "cmd.exe", "7") { Sha256 = sha, Status = "detected", Malicious = 9 });
+            var none = new List<(string, TcpConnection)>();
+            var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache); // Trusts Microsoft Windows.
+
+            Equal(0, monitor.BlockMalicious([windowsFile]).Count);
+            Equal(0, firewall.BlockCalls);
+            Equal(AutoBlockOutcome.TrustedSigner, monitor.StopAllowing(windowsFile));
+            Equal(NetworkVerdictKind.Malicious, monitor.View(windowsFile).Verdict.Kind); // Still shown as flagged.
+        })),
+        ("MetaDefender: a 'Not Infected' verdict with no engines is clean, not a detection", () =>
+        {
+            var result = new ScanResult(@"C:\x.exe", "x.exe", "1") { Status = "unknown" };
+            using var json = System.Text.Json.JsonDocument.Parse("""{"scan_results":{"total_detected_avs":0,"total_avs":21,"scan_all_result_a":"Not Infected","scan_all_result_i":0}}""");
+            MetaDefenderProvider.ApplyStats(result, json.RootElement);
+            Equal("clean", result.Status);
+            Equal(0, result.Suspicious);
+
+            var infected = new ScanResult(@"C:\y.exe", "y.exe", "1") { Status = "unknown" };
+            using var bad = System.Text.Json.JsonDocument.Parse("""{"scan_results":{"total_detected_avs":0,"total_avs":21,"scan_all_result_a":"Infected","scan_all_result_i":1}}""");
+            MetaDefenderProvider.ApplyStats(infected, bad.RootElement);
+            Equal("detected", infected.Status);
+        }),
         ("Hash cache: the viewer lists results newest first; Delete forgets one, Delete all forgets every one", () =>
         {
             var cache = new HashCache();
