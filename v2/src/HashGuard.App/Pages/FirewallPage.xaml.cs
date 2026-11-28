@@ -23,6 +23,35 @@ public sealed partial class FirewallPage : Page
         searchTimer.Interval = TimeSpan.FromMilliseconds(200);
         searchTimer.IsRepeating = false;
         searchTimer.Tick += (_, _) => ViewModel.Search = pendingSearch;
+
+        // The details column takes space only while a program is selected (narrow windows put the
+        // details under the list instead, and their layout state overrides this).
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModel.HasSelection))
+            {
+                DetailColumn.Width = new GridLength(ViewModel.HasSelection ? 380 : 0);
+            }
+        };
+        DetailColumn.Width = new GridLength(0);
+    }
+
+    /// <summary>True for the click that just selected a row, so that same click doesn't deselect it.</summary>
+    private bool selectionJustChanged;
+
+    private void Apps_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        selectionJustChanged = true;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => selectionJustChanged = false);
+    }
+
+    /// <summary>Clicking the selected program again closes its details.</summary>
+    private void Apps_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (!selectionJustChanged && ReferenceEquals(e.ClickedItem, ViewModel.Selected))
+        {
+            ViewModel.Selected = null;
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

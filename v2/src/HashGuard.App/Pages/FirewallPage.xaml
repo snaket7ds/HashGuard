@@ -75,6 +75,7 @@
                 <TextBlock Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="WrapWholeWords" />
             </Border>
             <ListView ItemsSource="{x:Bind ViewModel.Apps}" SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}" SelectionMode="Single"
+                      IsItemClickEnabled="True" ItemClick="Apps_ItemClick" SelectionChanged="Apps_SelectionChanged"
                       Visibility="{x:Bind local:FirewallPage.VisibleWhenNot(ViewModel.IsEmpty), Mode=OneWay}" AutomationProperties.Name="Programs using the network">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -120,13 +121,11 @@
             </ListView>
         </Grid>
 
-        <!-- Details -->
-        <Border x:Name="DetailPane" Grid.Row="3" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="20" VerticalAlignment="Top">
+        <!-- Details: only while a program is selected; clicking it again closes them. -->
+        <Border x:Name="DetailPane" Grid.Row="3" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="20" VerticalAlignment="Top"
+                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
             <Grid>
-                <TextBlock Text="Select a program to see where it connects." Style="{StaticResource BodyTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="WrapWholeWords"
-                           Visibility="{x:Bind local:FirewallPage.VisibleWhenNot(ViewModel.HasSelection), Mode=OneWay}" />
-                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
+                <StackPanel Spacing="12">
                     <StackPanel Spacing="2">
                         <TextBlock Text="{x:Bind ViewModel.Selected.Name, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind ViewModel.Selected.Path, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
