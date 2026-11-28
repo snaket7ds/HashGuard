@@ -1,4 +1,4 @@
-using HashGuard.App.Services;
+﻿using HashGuard.App.Services;
 using HashGuard.App.ViewModels;
 using HashGuard.Core;
 using Microsoft.UI.Dispatching;
@@ -67,158 +67,98 @@ public sealed partial class FirewallPage : Page
         searchTimer.Start();
     }
 
-    private async void RowBlock_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// The row's Blocked box. Ticked: block it (a sensitive program asks first), which also takes it
+    /// off the whitelist. Unticked: unblock it; a flagged program is blocked again once it closes.
+    /// </summary>
+    private async void BlockedBox_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not FirewallAppViewModel app)
+        if (sender is not CheckBox { Tag: FirewallAppViewModel app } box)
         {
             return;
         }
 
         ViewModel.Selected = app;
-        if (app.Blocked)
+        box.IsEnabled = false;
+        try
         {
-            await UnblockAsync(app);
-        }
-        else if (app.AllowedByYou)
-        {
-            // Off the whitelist and blocked, straight away: you already know what it is.
-            if (await ViewModel.BlockAsync(app, alsoInbound: false) is { } error)
+            if (box.IsChecked == true)
             {
-                await Tell("Couldn't block the program", error);
+                if (AppServices.Instance.Network.IsSensitive(app.Path) && !await ConfirmSensitiveAsync(app))
+                {
+                    return;
+                }
+
+                if (await ViewModel.BlockAsync(app, alsoInbound: false) is { } error)
+                {
+                    await Tell("Couldn't block the program", error);
+                }
+            }
+            else if (await ViewModel.UnblockAsync(app) is { } error)
+            {
+                await Tell("Couldn't unblock the program", error);
             }
         }
-        else
+        finally
         {
-            await BlockAsync(app);
-        }
-    }
-
-    private async void Block_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.Selected is { } app)
-        {
-            await BlockAsync(app);
-        }
-    }
-
-    private async Task BlockAsync(FirewallAppViewModel app)
-    {
-        var sensitive = AppServices.Instance.Network.IsSensitive(app.Path);
-        var inbound = new CheckBox { Content = "Also block incoming connections" };
-        var content = new StackPanel { Spacing = 12 };
-        content.Children.Add(new TextBlock
-        {
-            Text = "HashGuard adds a Windows Firewall rule that stops this program's outgoing connections. Connections already open may continue until it reconnects. Unblock undoes it.",
-            TextWrapping = TextWrapping.WrapWholeWords,
-        });
-        if (sensitive)
-        {
-            content.Children.Add(new InfoBar
-            {
-                IsOpen = true,
-                IsClosable = false,
-                Severity = InfoBarSeverity.Warning,
-                Title = "Part of Windows or HashGuard",
-                Message = "Blocking it can break Windows Update, DNS, sign-in or HashGuard's own lookups.",
-            });
-        }
-
-        content.Children.Add(inbound);
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = $"Block {app.Name}?",
-            Content = content,
-            PrimaryButtonText = "Block",
-            CloseButtonText = "Cancel",
-            DefaultButton = sensitive ? ContentDialogButton.Close : ContentDialogButton.Primary,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-        {
-            return;
-        }
-
-        if (await ViewModel.BlockAsync(app, inbound.IsChecked == true) is { } error)
-        {
-            await Tell("Couldn't block the program", error);
-        }
-    }
-
-    private async void Unblock_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.Selected is { } app)
-        {
-            await UnblockAsync(app);
+            box.IsChecked = app.Blocked; // What Windows Firewall has now, whatever happened.
+            box.IsEnabled = app.IsElevated;
         }
     }
 
     /// <summary>
-    /// Unblocking is for now only: a flagged program is blocked again when HashGuard restarts,
-    /// unless you whitelist it here.
+    /// The row's Whitelisted box. Ticked: always allowed online (unblocked if it was blocked).
+    /// Unticked: off the whitelist, and blocked straight away if it's flagged malicious.
     /// </summary>
-    private async Task UnblockAsync(FirewallAppViewModel app)
+    private async void WhitelistBox_Click(object sender, RoutedEventArgs e)
     {
-        var whitelist = false;
-        if (app.Flagged)
+        if (sender is not CheckBox { Tag: FirewallAppViewModel app } box)
         {
-            var dialog = new ContentDialog
+            return;
+        }
+
+        ViewModel.Selected = app;
+        box.IsEnabled = false;
+        try
+        {
+            if (box.IsChecked == true)
             {
-                XamlRoot = XamlRoot,
-                Title = $"Unblock {app.Name}?",
-                Content = new TextBlock
+                if (await ViewModel.WhitelistAsync(app.Path) is { } message)
                 {
-                    Text = $"Security vendors flag it: {app.Verdict}. Unblock it until it closes, and HashGuard blocks it again once you close it. Or whitelist it, and it's always allowed (this exact file; a changed file is checked again).",
-                    TextWrapping = TextWrapping.WrapWholeWords,
-                },
-                PrimaryButtonText = "Unblock until it closes",
-                SecondaryButtonText = "Whitelist",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Primary,
-            };
-            var choice = await dialog.ShowAsync();
-            if (choice == ContentDialogResult.None)
-            {
-                return;
+                    await Tell("Whitelisted", message);
+                }
             }
-
-            whitelist = choice == ContentDialogResult.Secondary;
+            else
+            {
+                await ViewModel.RemoveFromWhitelistAsync(app.Path);
+            }
         }
-
-        if (await ViewModel.UnblockAsync(app, whitelist) is { } error)
+        finally
         {
-            await Tell("Couldn't unblock the program", error);
+            box.IsChecked = app.AllowedByYou;
+            box.IsEnabled = app.IsElevated;
         }
     }
 
-    public static string WhitelistLabel(bool whitelisted) => whitelisted ? "Remove from whitelist" : "Whitelist";
-
-    public static Visibility ShowWhitelist(bool flaggedOrWhitelisted) => flaggedOrWhitelisted ? Visibility.Visible : Visibility.Collapsed;
-
-    private async void WhitelistToggle_Click(object sender, RoutedEventArgs e)
+    /// <summary>Blocking part of Windows or HashGuard itself can break things, so it's asked first.</summary>
+    private async Task<bool> ConfirmSensitiveAsync(FirewallAppViewModel app)
     {
-        if (ViewModel.Selected is not { } app)
+        var dialog = new ContentDialog
         {
-            return;
-        }
-
-        if (app.AllowedByYou)
-        {
-            var outcome = await ViewModel.RemoveFromWhitelistAsync(app.Path);
-            if (outcome is not (AutoBlockOutcome.Blocked or AutoBlockOutcome.AlreadyBlocked or AutoBlockOutcome.NotMalicious))
+            XamlRoot = XamlRoot,
+            Title = $"Block {app.Name}?",
+            Content = new TextBlock
             {
-                await Tell("Removed from the whitelist", outcome == AutoBlockOutcome.NotAdministrator
-                    ? "It isn't blocked yet: HashGuard needs to run as administrator to block it."
-                    : "It isn't blocked right now. It will be when a scan finds it malicious.");
-            }
-
-            return;
-        }
-
-        if (await ViewModel.WhitelistAsync(app.Path) is { } message)
-        {
-            await Tell("Whitelisted", message);
-        }
+                Text = "It's part of Windows or HashGuard. Blocking it can break Windows Update, DNS, sign-in or HashGuard's own lookups.",
+                TextWrapping = TextWrapping.WrapWholeWords,
+            },
+            PrimaryButtonText = "Block anyway",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
+
 
     /// <summary>The whitelist: every program you always allow, with Remove.</summary>
     private async void ShowWhitelist_Click(object sender, RoutedEventArgs e)
@@ -326,9 +266,6 @@ public sealed partial class FirewallPage : Page
 
     public static Visibility VisibleWhenNot(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 
-    public static Visibility ShowBlock(bool blocked) => blocked ? Visibility.Collapsed : Visibility.Visible;
-
-    public static Visibility ShowUnblock(bool blocked) => blocked ? Visibility.Visible : Visibility.Collapsed;
 
     public static Brush ToneTint(ActivityKind kind) => Resource(kind switch
     {

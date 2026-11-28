@@ -310,8 +310,7 @@ public sealed class NetworkMonitor : IDisposable
                 app?.TotalConnections ?? 0,
                 app?.LastSeenUtc,
                 endpoints,
-                assessment.Verdict.Kind is NetworkVerdictKind.Malicious or NetworkVerdictKind.Suspicious
-                    && hashCache.TryGetKnownHash(path, out var knownSha)
+                hashCache.TryGetKnownHash(path, out var knownSha)
                     && HashGuardLogic.IsAutoBlockException(settings.AutoBlockExceptions, path, knownSha),
                 unblockedUntilClosed.ContainsKey(path));
         }

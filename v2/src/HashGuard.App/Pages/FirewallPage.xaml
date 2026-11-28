@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="HashGuard.App.Pages.FirewallPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -98,9 +98,15 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="3" MinWidth="84" VerticalAlignment="Center" Tag="{x:Bind Self}" Click="RowBlock_Click"
-                                        Content="{x:Bind BlockLabel, Mode=OneWay}" IsEnabled="{x:Bind IsElevated}"
-                                        ToolTipService.ToolTip="{x:Bind BlockHint, Mode=OneWay}" AutomationProperties.Name="{x:Bind BlockLabel, Mode=OneWay}" />
+                                <!-- Ticking one unticks the other: blocked programs aren't whitelisted, and the reverse. -->
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <CheckBox Content="Blocked" MinWidth="0" IsChecked="{x:Bind Blocked, Mode=OneWay}" IsEnabled="{x:Bind IsElevated}"
+                                              Tag="{x:Bind Self}" Click="BlockedBox_Click" ToolTipService.ToolTip="{x:Bind BlockHint, Mode=OneWay}"
+                                              AutomationProperties.Name="Blocked" />
+                                    <CheckBox Content="Whitelisted" MinWidth="0" IsChecked="{x:Bind AllowedByYou, Mode=OneWay}" IsEnabled="{x:Bind IsElevated}"
+                                              Tag="{x:Bind Self}" Click="WhitelistBox_Click" ToolTipService.ToolTip="Always allowed online, even when flagged malicious"
+                                              AutomationProperties.Name="Whitelisted" />
+                                </StackPanel>
                                 <Border Width="32" Height="32" CornerRadius="8" VerticalAlignment="Center" Background="{x:Bind local:FirewallPage.ToneTint(Tone), Mode=OneWay}">
                                     <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="15" Foreground="{x:Bind local:FirewallPage.ToneText(Tone), Mode=OneWay}" />
                                 </Border>
@@ -124,7 +130,7 @@
         <!-- Details -->
         <Border x:Name="DetailPane" Grid.Row="3" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="20" VerticalAlignment="Top">
             <Grid>
-                <TextBlock Text="Select a program to see where it connects, and to block or allow it." Style="{StaticResource BodyTextBlockStyle}"
+                <TextBlock Text="Select a program to see where it connects." Style="{StaticResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="WrapWholeWords"
                            Visibility="{x:Bind local:FirewallPage.VisibleWhenNot(ViewModel.HasSelection), Mode=OneWay}" />
                 <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
@@ -150,13 +156,7 @@
                     </Grid>
 
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="Block" Click="Block_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="{x:Bind ViewModel.IsElevated, Mode=OneWay}"
-                                Visibility="{x:Bind local:FirewallPage.ShowBlock(ViewModel.Selected.Blocked), Mode=OneWay}" />
-                        <Button Content="Unblock" Click="Unblock_Click" IsEnabled="{x:Bind ViewModel.IsElevated, Mode=OneWay}"
-                                Visibility="{x:Bind local:FirewallPage.ShowUnblock(ViewModel.Selected.Blocked), Mode=OneWay}" />
-                        <Button Content="{x:Bind local:FirewallPage.WhitelistLabel(ViewModel.Selected.AllowedByYou), Mode=OneWay}" Click="WhitelistToggle_Click"
-                                Visibility="{x:Bind local:FirewallPage.ShowWhitelist(ViewModel.Selected.Flagged), Mode=OneWay}"
-                                ToolTipService.ToolTip="Whitelisted programs are always allowed, even when flagged malicious" />
+
                         <Button Content="Scan" Click="Scan_Click" ToolTipService.ToolTip="Check this program with your reputation sources" />
                         <Button Content="Show file" Click="ShowFile_Click" />
                     </StackPanel>
