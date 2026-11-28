@@ -34,3 +34,4 @@ dist-local/
 
 # v2 local publish output
 v2/out/
+release-*/

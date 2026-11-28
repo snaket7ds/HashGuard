@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Builds a HashGuard v2 release folder: HashGuard.exe, HashGuard.exe.sha256, HashGuard.exe.sig.
 
@@ -22,13 +22,15 @@
 param(
     [string]$ReleaseKey,
     [string]$CertificateSubject = "CN=HashGuard Local Code Signing",
-    [string]$OpenSsl = "openssl"
+    [string]$OpenSsl = "openssl",
+    # Folder under v2\ for the files; another name when release\ is locked (open on another PC).
+    [string]$OutputFolder = "release"
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root "src\HashGuard.App\HashGuard.App.csproj"
-$release = Join-Path $root "release"
+$release = Join-Path $root $OutputFolder
 
 Write-Host "Publishing..."
 dotnet publish $project -c Release -p:Platform=x64 -r win-x64 --nologo -v q
