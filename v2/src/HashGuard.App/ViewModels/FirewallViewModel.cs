@@ -26,9 +26,13 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
 
     public string TrustLabel => View.TrustedPublisher ? "Remove trust" : "Trust signature";
 
-    public string TrustHint => View.TrustedPublisher
-        ? $"Take {View.Signer} off your trusted publishers"
-        : $"Add {View.Signer} to your trusted publishers: its signed files are treated as trusted and never blocked automatically";
+    public string TrustHint => !View.Signed
+        ? View.Signer == "Not signed"
+            ? "Not signed, so there's no publisher to trust. Whitelist it instead to keep it allowed."
+            : "Its signature can't be verified, so its publisher can't be trusted. Whitelist it instead to keep it allowed."
+        : View.TrustedPublisher
+            ? $"Take {View.Signer} off your trusted publishers"
+            : $"Add {View.Signer} to your trusted publishers: its signed files are treated as trusted and never blocked automatically";
 
     public bool Blocked => View.Blocked;
 
@@ -48,8 +52,11 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
 
     public string BlockLabel => View.Blocked ? "Unblock" : "Block";
 
-    /// <summary>Whitelist is offered only for a program HashGuard blocked by default: blocked and flagged.</summary>
-    public bool CanWhitelist => View.Blocked && Flagged;
+    /// <summary>
+    /// Whitelist is offered for a flagged program that isn't whitelisted yet, blocked or unblocked
+    /// until it closes: it's the way to keep it allowed for good.
+    /// </summary>
+    public bool CanWhitelist => Flagged && !View.AllowedByYou;
 
     public string BlockHint => !IsElevated
         ? "Run HashGuard as administrator to block or unblock programs"

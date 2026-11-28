@@ -151,10 +151,13 @@
 
                         <Button Content="Scan" Click="Scan_Click" ToolTipService.ToolTip="Check this program with your reputation sources" />
                         <Button Content="Show file" Click="ShowFile_Click" />
+                        <!-- Always shown; greyed out (with the reason as its tooltip) when there's no valid signature to trust. -->
                         <Button Content="{x:Bind ViewModel.Selected.TrustLabel, Mode=OneWay}" Click="TrustSignature_Click"
-                                Visibility="{x:Bind ViewModel.Selected.CanTrustSignature, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.Selected.CanTrustSignature, Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.Selected.TrustHint, Mode=OneWay}" />
                     </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.Selected.TrustHint, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="WrapWholeWords"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind local:FirewallPage.VisibleWhenNot(ViewModel.Selected.CanTrustSignature), Mode=OneWay}" />
 
                     <TextBlock Text="Connects to (this session)" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Margin="0,6,0,0" />
                     <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
