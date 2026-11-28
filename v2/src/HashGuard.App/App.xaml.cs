@@ -209,6 +209,10 @@ public partial class App : Application
             case LaunchKind.ScheduledScan:
                 _ = RunScheduledScanAsync();
                 break;
+            case LaunchKind.ElevatedTakeover when !Program.IsElevated():
+                // A copy started as administrator replaces this one, which can't change the firewall.
+                ExitApp();
+                break;
         }
     }
 

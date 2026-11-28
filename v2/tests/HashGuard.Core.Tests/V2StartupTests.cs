@@ -1,4 +1,4 @@
-using HashGuard.Core;
+﻿using HashGuard.Core;
 
 /// <summary>Tests for v2's launch arguments and single-instance hand-over.</summary>
 internal static class V2StartupTests
@@ -25,7 +25,7 @@ internal static class V2StartupTests
         }),
         ("Launch: messages round-trip; junk is refused", () =>
         {
-            foreach (var request in new[] { new LaunchRequest(LaunchKind.Show), new LaunchRequest(LaunchKind.Minimized), new LaunchRequest(LaunchKind.ScheduledScan), new LaunchRequest(LaunchKind.ScanFile, @"C:\x.exe") })
+            foreach (var request in new[] { new LaunchRequest(LaunchKind.Show), new LaunchRequest(LaunchKind.Minimized), new LaunchRequest(LaunchKind.ScheduledScan), new LaunchRequest(LaunchKind.ScanFile, @"C:\x.exe"), new LaunchRequest(LaunchKind.ElevatedTakeover) })
             {
                 Equal(request, LaunchRequest.FromMessage(request.ToMessage()));
             }

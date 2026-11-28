@@ -115,13 +115,16 @@ public sealed partial class FirewallViewModel : ObservableObject
     [ObservableProperty] public partial FirewallAppViewModel? Selected { get; set; }
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial bool HideTrusted { get; set; }
-    [ObservableProperty] public partial bool ShowIdle { get; set; } = true;
+    /// <summary>
+    /// The list shows what's ticked: Show idle (ran this session, now closed), Blocked, Whitelisted
+    /// (running or not), together. With none of them ticked, the programs running now.
+    /// Hide trusted publishers applies on top of any of them.
+    /// </summary>
+    [ObservableProperty] public partial bool ShowIdle { get; set; }
 
-    /// <summary>Every blocked program, running or not.</summary>
-    [ObservableProperty] public partial bool ShowBlocked { get; set; } = true;
+    [ObservableProperty] public partial bool ShowBlocked { get; set; }
 
-    /// <summary>Every whitelisted program, running or not.</summary>
-    [ObservableProperty] public partial bool ShowWhitelisted { get; set; } = true;
+    [ObservableProperty] public partial bool ShowWhitelisted { get; set; }
     [ObservableProperty] public partial string Summary { get; set; } = "";
     [ObservableProperty] public partial string EmptyText { get; set; } = "Watching for connections…";
     [ObservableProperty] public partial bool IsEmpty { get; set; } = true;
@@ -173,11 +176,15 @@ public sealed partial class FirewallViewModel : ObservableObject
             var (views, total, online) = await Task.Run(() =>
             {
                 var all = AppServices.Instance.Network.Snapshot();
+                var runningPaths = ProcessCollector.RunningPaths();
+                var anyCategory = showIdle || showBlocked || showWhitelisted;
+                bool Running(NetworkAppView view) => view.Online || runningPaths.Contains(view.Path);
+                // Idle: it ran this session (it was seen) and it's closed now.
+                bool Idle(NetworkAppView view) => view.LastSeenUtc is not null && !Running(view);
                 var shown = all.Where(view =>
-                        // Idle = not connected and not open. A blocked program can't connect, so it
-                        // counts as active while it's running and as idle once it's closed.
-                        (showIdle || view.Online || (view.Blocked && ProcessCollector.FindRunning(view.Path).Count > 0)
-                            || (showBlocked && view.Blocked) || (showWhitelisted && view.AllowedByYou))
+                        (anyCategory
+                            ? (showIdle && Idle(view)) || (showBlocked && view.Blocked) || (showWhitelisted && view.AllowedByYou)
+                            : Running(view))
                         && !(hideTrusted && view.TrustedPublisher && !view.Blocked && view.Verdict.Kind is not (NetworkVerdictKind.Malicious or NetworkVerdictKind.Suspicious))
                         && (search.Length == 0
                             || view.Path.Contains(search, StringComparison.OrdinalIgnoreCase)

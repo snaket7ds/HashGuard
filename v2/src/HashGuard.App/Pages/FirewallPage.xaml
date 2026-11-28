@@ -36,9 +36,13 @@
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="8">
             <InfoBar Severity="Warning" IsClosable="False" IsOpen="{x:Bind local:FirewallPage.HasText(ViewModel.FirewallWarning), Mode=OneWay}"
                      Title="Blocks may not take effect" Message="{x:Bind ViewModel.FirewallWarning, Mode=OneWay}" />
-            <InfoBar Severity="Informational" IsClosable="True" IsOpen="{x:Bind local:FirewallPage.Not(ViewModel.IsElevated), Mode=OneWay}"
-                     Title="Watching only"
-                     Message="Blocking and unblocking change Windows Firewall rules, which needs HashGuard to run as administrator. Automatic blocking of malicious programs is paused too." />
+            <InfoBar Severity="Warning" IsClosable="False" IsOpen="{x:Bind local:FirewallPage.Not(ViewModel.IsElevated), Mode=OneWay}"
+                     Title="Watching only: not running as administrator"
+                     Message="Block and Unblock are greyed out, and automatic blocking of malicious programs is paused, because changing Windows Firewall rules needs administrator rights.">
+                <InfoBar.ActionButton>
+                    <Button Content="Restart as administrator" Click="RestartElevated_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
             <InfoBar Severity="Informational" IsClosable="True" IsOpen="{x:Bind ViewModel.MonitorOff, Mode=OneWay}"
                      Title="Background watching is off" Message="HashGuard watches connections only while this page is open. Turn it on in Settings to get alerts and automatic blocking." />
         </StackPanel>

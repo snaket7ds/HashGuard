@@ -115,6 +115,15 @@ public sealed partial class FirewallPage : Page
         }
     }
 
+    /// <summary>Starts HashGuard as administrator (Windows asks); that copy takes over from this one.</summary>
+    private async void RestartElevated_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Program.RestartAsAdministrator())
+        {
+            await Tell("Still not running as administrator", "Windows didn't start HashGuard as administrator (the permission prompt was declined). Block and Unblock stay unavailable.");
+        }
+    }
+
     /// <summary>Blocking part of Windows or HashGuard itself can break things, so it's asked first.</summary>
     private async Task<bool> ConfirmSensitiveAsync(FirewallAppViewModel app)
     {

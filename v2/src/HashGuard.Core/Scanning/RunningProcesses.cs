@@ -4,6 +4,10 @@ namespace HashGuard.Core;
 
 public static partial class ProcessCollector
 {
+    /// <summary>The executable of every running process, in one pass (for checking many programs at once).</summary>
+    public static IReadOnlySet<string> RunningPaths() =>
+        new HashSet<string>(CollectRunning().Files.Keys, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Ids of the running processes whose executable is <paramref name="path"/>.</summary>
     public static IReadOnlyList<int> FindRunning(string path)
     {
