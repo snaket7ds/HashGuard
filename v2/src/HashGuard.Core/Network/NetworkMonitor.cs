@@ -165,6 +165,12 @@ public sealed class NetworkMonitor : IDisposable
     /// <summary>A program HashGuard blocked by itself because of a malicious verdict.</summary>
     public event Action<NetworkAppView>? AutoBlocked;
 
+    /// <summary>
+    /// A firewall change that happened: the kind (see <see cref="FirewallActionKinds"/>) and how many
+    /// programs. For anonymous usage counts; it never says which programs.
+    /// </summary>
+    public event Action<string, int>? FirewallActionTaken;
+
     /// <summary>Polls every second while the Firewall page is open, even when background watching is off.</summary>
     public bool PageOpen
     {
@@ -368,6 +374,7 @@ public sealed class NetworkMonitor : IDisposable
 
         removeAutoBlockExceptions(HashGuardLogic.AutoBlockExceptionKey(path, ""));
         Log(alsoInbound ? "Blocked outgoing and incoming" : "Blocked outgoing", path);
+        FirewallActionTaken?.Invoke(FirewallActionKinds.UserBlock, 1);
     }
 
     /// <summary>
@@ -404,6 +411,7 @@ public sealed class NetworkMonitor : IDisposable
         if (removed > 0)
         {
             Log(remember ? "Unblocked and whitelisted" : untilClosed ? "Unblocked until the program closes" : "Unblocked", path);
+            FirewallActionTaken?.Invoke(FirewallActionKinds.Unblock, 1);
         }
 
         return removed;
@@ -512,6 +520,11 @@ public sealed class NetworkMonitor : IDisposable
         }
 
         Log($"Removed all HashGuard firewall rules ({removed})", "Windows Firewall");
+        if (paths.Count > 0)
+        {
+            FirewallActionTaken?.Invoke(FirewallActionKinds.Unblock, paths.Count);
+        }
+
         return removed;
     }
 
@@ -694,6 +707,7 @@ public sealed class NetworkMonitor : IDisposable
             }
 
             Log(logAction, path);
+            FirewallActionTaken?.Invoke(FirewallActionKinds.AutoBlock, 1);
             AutoBlocked?.Invoke(View(path, settings));
             return AutoBlockOutcome.Blocked;
         }
@@ -906,4 +920,17 @@ public sealed class NetworkMonitor : IDisposable
         stop.Dispose();
         dnsGate.Dispose();
     }
+}
+
+/// <summary>The kinds of <see cref="NetworkMonitor.FirewallActionTaken"/>; also the telemetry field names.</summary>
+public static class FirewallActionKinds
+{
+    /// <summary>You blocked a program.</summary>
+    public const string UserBlock = "user_blocks";
+
+    /// <summary>HashGuard blocked a program by itself (malicious verdict, blocked again after it closed, or removed from the whitelist).</summary>
+    public const string AutoBlock = "auto_blocks";
+
+    /// <summary>A block was lifted (unblock, whitelist, or Remove all rules).</summary>
+    public const string Unblock = "unblocks";
 }

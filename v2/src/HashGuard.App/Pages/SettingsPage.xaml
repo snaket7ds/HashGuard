@@ -562,6 +562,21 @@
                                     <ComboBoxItem Content="Beta" />
                                 </ComboBox>
                             </Grid>
+
+                            <Border Style="{StaticResource SubDividerStyle}" />
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Send anonymous usage data" Style="{StaticResource RowTitleStyle}" />
+                                    <TextBlock Text="A random install ID, the HashGuard and Windows version, and scan and firewall counts. Never file or program names, paths, hashes, addresses or user names."
+                                               Style="{StaticResource RowHintStyle}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.TelemetryEnabled, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="0"
+                                              VerticalAlignment="Center" AutomationProperties.Name="Send anonymous usage data" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 

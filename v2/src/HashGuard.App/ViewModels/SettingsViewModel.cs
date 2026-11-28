@@ -53,6 +53,18 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnAutoUpdateChecksChanged(bool value) => Save();
 
+    /// <summary>"Send anonymous usage data": counts only, never names, paths or hashes.</summary>
+    [ObservableProperty] public partial bool TelemetryEnabled { get; set; }
+
+    partial void OnTelemetryEnabledChanged(bool value)
+    {
+        Save();
+        if (!loading)
+        {
+            AppServices.Instance.Usage.Apply();
+        }
+    }
+
     /// <summary>0 = stable (full releases only), 1 = beta (previews too).</summary>
     [ObservableProperty] public partial int UpdateChannelIndex { get; set; }
 
@@ -266,6 +278,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             DeltaScanEnabled = s.DeltaScanEnabled;
             ThemeIndex = ThemeIndexOf(s);
             AutoUpdateChecks = s.AutoUpdateChecks;
+            TelemetryEnabled = s.TelemetryEnabled;
             updateChannel = s.UpdateChannel;
             UpdateChannelIndex = UpdateChannels.Effective(s.UpdateChannel, AppServices.Instance.Version) == UpdateChannels.Beta ? 1 : 0;
             Offer = AppServices.Instance.AvailableUpdate;
@@ -362,6 +375,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         settings.ColorMode = ThemeName(ThemeIndex);
         settings.TrustedPublishers = [.. TrustedPublishers];
         settings.AutoUpdateChecks = AutoUpdateChecks;
+        settings.TelemetryEnabled = TelemetryEnabled;
         settings.UpdateChannel = updateChannel;
         settings.StartMinimized = StartMinimized;
         settings.RunElevated = RunElevated;

@@ -83,6 +83,30 @@ internal static class V2NetworkTests
             Equal("bad.exe", autoBlocked.Single());
             Equal(1, firewall.BlockCalls);
         })),
+        ("Network: blocks, auto-blocks and unblocks are reported as kinds and counts", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var tool = Write(dir, "tool.exe");
+            var cache = new HashCache();
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = new string('d', 64), Status = "malicious", Malicious = 4 });
+            var connections = new List<(string, TcpConnection)> { (Write(dir, "seed.exe"), Conn(1, 443)) };
+            var (monitor, _) = Monitor(dir, () => connections, elevated: true, cache: cache);
+            var actions = new List<string>();
+            monitor.FirewallActionTaken += (kind, count) => actions.Add($"{kind}:{count}");
+            monitor.Poll();
+
+            connections.Add((bad, Conn(7, 443)));
+            monitor.Poll();
+            monitor.Block(tool, alsoInbound: false);
+            monitor.Unblock(tool);
+            monitor.Unblock(tool); // nothing left to remove: not counted
+            monitor.RemoveAllRules();
+
+            Equal("auto_blocks:1,user_blocks:1,unblocks:1,unblocks:1", string.Join(",", actions));
+            True(HashGuardLogic.BuildFirewallActionTelemetry(FirewallActionKinds.AutoBlock) is not null);
+            True(HashGuardLogic.BuildFirewallActionTelemetry(FirewallActionKinds.UserBlock) is not null);
+            True(HashGuardLogic.BuildFirewallActionTelemetry(FirewallActionKinds.Unblock) is not null);
+        })),
         ("Network: auto-block leaves a file alone after you unblocked it", () => WithTemp(dir =>
         {
             var bad = Write(dir, "bad.exe");

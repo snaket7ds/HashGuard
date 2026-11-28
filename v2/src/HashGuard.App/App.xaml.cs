@@ -103,6 +103,9 @@ public partial class App : Application
             urgent: true));
         network.Start();
 
+        // Anonymous usage reporting, when "Send anonymous usage data" is on (Settings → Updates).
+        Services.AppServices.Instance.Usage.Apply();
+
         // Scans HashGuard runs by itself. A start-up scan is skipped when this launch already scans.
         var services = Services.AppServices.Instance;
         services.BackgroundFindings += findings => window.DispatcherQueue.TryEnqueue(() => NotifyFindings(findings));

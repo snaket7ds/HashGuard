@@ -198,6 +198,9 @@ public sealed class AppServices
 
     public QuarantineStore Quarantine { get; } = new();
 
+    /// <summary>Anonymous usage reporting; follows the "Send anonymous usage data" setting.</summary>
+    public UsageReporter Usage { get; private set; } = null!;
+
     public ActivityLogReader ActivityLog { get; } = new();
 
     public SettingsStore SettingsStore { get; }
@@ -249,6 +252,7 @@ public sealed class AppServices
         var snapshot = ScanSnapshotStore.Load();
         services.LastFullScanLocal = snapshot is null || snapshot.CapturedAtUtc == default ? null : snapshot.CapturedAtUtc.ToLocalTime().DateTime;
         Instance = services;
+        services.Usage = new UsageReporter(services);
         _ = Task.Run(services.HashCache.EnsureLoadedAsync);
     }
 
