@@ -24,34 +24,48 @@ public sealed partial class FirewallPage : Page
         searchTimer.IsRepeating = false;
         searchTimer.Tick += (_, _) => ViewModel.Search = pendingSearch;
 
-        // The details column takes space only while a program is selected (narrow windows put the
-        // details under the list instead, and their layout state overrides this).
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.HasSelection))
             {
-                DetailColumn.Width = new GridLength(ViewModel.HasSelection ? 380 : 0);
+                UpdateDetailColumn();
             }
         };
-        DetailColumn.Width = new GridLength(0);
+
+        // Which program was selected when the mouse went down: the list refreshes every second and
+        // re-selects after moving rows, so this is what tells "clicked the selected one" apart.
+        AppsList.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => selectedAtPress = ViewModel.Selected), handledEventsToo: true);
+        Loaded += (_, _) => UpdateDetailColumn();
     }
 
-    /// <summary>True for the click that just selected a row, so that same click doesn't deselect it.</summary>
-    private bool selectionJustChanged;
-
-    private void Apps_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        selectionJustChanged = true;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => selectionJustChanged = false);
-    }
+    private FirewallAppViewModel? selectedAtPress;
 
     /// <summary>Clicking the selected program again closes its details.</summary>
     private void Apps_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (!selectionJustChanged && ReferenceEquals(e.ClickedItem, ViewModel.Selected))
+        if (e.ClickedItem is FirewallAppViewModel clicked && ReferenceEquals(clicked, selectedAtPress))
         {
-            ViewModel.Selected = null;
+            // After the list has finished handling this click, which would otherwise keep it selected.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                ViewModel.Selected = null;
+                AppsList.SelectedItem = null;
+            });
         }
+
+        selectedAtPress = null;
+    }
+
+    private void LayoutStates_CurrentStateChanged(object sender, VisualStateChangedEventArgs e) => UpdateDetailColumn();
+
+    /// <summary>
+    /// The details column beside the list exists only in the wide layout and only while a program
+    /// is selected; narrow windows show the details under the list instead.
+    /// </summary>
+    private void UpdateDetailColumn()
+    {
+        var wide = LayoutStates.CurrentState is { } state ? state.Name == "Wide" : (XamlRoot?.Size.Width ?? 0) >= 1200;
+        DetailColumn.Width = new GridLength(wide && ViewModel.HasSelection ? 380 : 0);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
