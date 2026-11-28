@@ -74,23 +74,26 @@ public sealed partial class FirewallPage : Page
     private bool IsWide() => LayoutStates.CurrentState is { } state ? state.Name == "Wide" : (XamlRoot?.Size.Width ?? 0) >= 1200;
 
     /// <summary>
-    /// Narrow windows with a program selected: the list takes only the height it needs (scrolling
-    /// within what's left above the details), so the details sit right under it, not at the bottom.
+    /// Narrow windows with a program selected: the list takes the height it needs, up to 45% of
+    /// the space (scrolling beyond that), and the details fill the rest right under it, scrolling
+    /// on their own. Otherwise the list fills the height and the details sit beside it.
     /// </summary>
     private void UpdateListHeight()
     {
         if (IsWide() || !ViewModel.HasSelection)
         {
             ListRow.Height = new GridLength(1, GridUnitType.Star);
+            DetailRow.Height = GridLength.Auto;
             AppsList.MaxHeight = double.PositiveInfinity;
             return;
         }
 
         var rows = LayoutRoot.RowDefinitions;
-        var used = rows[0].ActualHeight + rows[1].ActualHeight + rows[2].ActualHeight + LayoutRoot.RowSpacing * 4
-            + LayoutRoot.Padding.Top + LayoutRoot.Padding.Bottom + DetailPane.ActualHeight;
+        var space = LayoutRoot.ActualHeight - LayoutRoot.Padding.Top - LayoutRoot.Padding.Bottom
+            - rows[0].ActualHeight - rows[1].ActualHeight - rows[2].ActualHeight - LayoutRoot.RowSpacing * 4;
         ListRow.Height = GridLength.Auto;
-        AppsList.MaxHeight = Math.Max(140, LayoutRoot.ActualHeight - used);
+        DetailRow.Height = new GridLength(1, GridUnitType.Star);
+        AppsList.MaxHeight = Math.Max(140, space * 0.45);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

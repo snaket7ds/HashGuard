@@ -13,7 +13,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition x:Name="ListRow" Height="*" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="DetailRow" Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -137,6 +137,8 @@
         <!-- Details: only while a program is selected; clicking it again closes them. -->
         <Border x:Name="DetailPane" Grid.Row="3" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="20" VerticalAlignment="Top"
                 Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
+            <!-- Scrolls on its own when taller than the space it has. -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
             <Grid>
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="2">
@@ -177,7 +179,7 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind local:FirewallPage.VisibleWhenNot(ViewModel.Selected.CanTrustSignature), Mode=OneWay}" />
 
                     <TextBlock Text="Connects to (this session)" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Margin="0,6,0,0" />
-                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer VerticalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{x:Bind ViewModel.Selected.Endpoints, Mode=OneWay}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:EndpointRow">
@@ -193,6 +195,7 @@
                     </ScrollViewer>
                 </StackPanel>
             </Grid>
+            </ScrollViewer>
         </Border>
 
         <VisualStateManager.VisualStateGroups>
