@@ -70,6 +70,19 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
         : (AllowedByYou ? "Whitelisted · " : UnblockedUntilClosed ? "Unblocked until it closes · " : "") + (View.Online ? View.CurrentConnections == 1 ? "Online · 1 connection" : $"Online · {View.CurrentConnections} connections"
             : View.LastSeenUtc is { } seen ? $"Idle · {Age(DateTimeOffset.UtcNow - seen)}" : "Idle");
 
+    /// <summary>The row's tag: what HashGuard does with it ("Blocked", "Whitelisted", "Unblocked until it closes"), or empty.</summary>
+    public string StateTag => View.Blocked ? "Blocked" : AllowedByYou ? "Whitelisted" : UnblockedUntilClosed ? "Unblocked until it closes" : "";
+
+    public bool HasStateTag => StateTag.Length > 0;
+
+    /// <summary>Tag colour: neutral for blocked, green for whitelisted, amber for unblocked for now.</summary>
+    public ActivityKind StateTone => View.Blocked ? ActivityKind.Firewall : AllowedByYou ? ActivityKind.Clean : ActivityKind.Suspicious;
+
+    /// <summary>The row's plain status beside the tag: "Online · 1 connection", "Idle · 5 min ago"…</summary>
+    public string Connection => View.Online
+        ? View.CurrentConnections == 1 ? "Online · 1 connection" : $"Online · {View.CurrentConnections} connections"
+        : View.Blocked ? "No connection"
+        : View.LastSeenUtc is { } seen ? $"Idle · {Age(DateTimeOffset.UtcNow - seen)}" : "Idle";
     public string ConnectedTo => View.Endpoints.Count == 0
         ? "No connections seen this session"
         : View.Endpoints[0].Display + (View.Endpoints.Count > 1 ? $" and {View.Endpoints.Count - 1} more" : "");
@@ -105,6 +118,10 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
         OnPropertyChanged(nameof(BlockLabel));
         OnPropertyChanged(nameof(BlockHint));
         OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(StateTag));
+        OnPropertyChanged(nameof(HasStateTag));
+        OnPropertyChanged(nameof(StateTone));
+        OnPropertyChanged(nameof(Connection));
         OnPropertyChanged(nameof(ConnectedTo));
         OnPropertyChanged(nameof(Tone));
         OnPropertyChanged(nameof(Glyph));

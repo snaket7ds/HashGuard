@@ -36,6 +36,8 @@ public sealed partial class FirewallPage : Page
         // re-selects after moving rows, so this is what tells "clicked the selected one" apart.
         AppsList.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => selectedAtPress = ViewModel.Selected), handledEventsToo: true);
         Loaded += (_, _) => UpdateDetailColumn();
+        LayoutRoot.SizeChanged += (_, _) => UpdateListHeight();
+        DetailPane.SizeChanged += (_, _) => UpdateListHeight();
     }
 
     private FirewallAppViewModel? selectedAtPress;
@@ -64,8 +66,31 @@ public sealed partial class FirewallPage : Page
     /// </summary>
     private void UpdateDetailColumn()
     {
-        var wide = LayoutStates.CurrentState is { } state ? state.Name == "Wide" : (XamlRoot?.Size.Width ?? 0) >= 1200;
+        var wide = IsWide();
         DetailColumn.Width = new GridLength(wide && ViewModel.HasSelection ? 380 : 0);
+        UpdateListHeight();
+    }
+
+    private bool IsWide() => LayoutStates.CurrentState is { } state ? state.Name == "Wide" : (XamlRoot?.Size.Width ?? 0) >= 1200;
+
+    /// <summary>
+    /// Narrow windows with a program selected: the list takes only the height it needs (scrolling
+    /// within what's left above the details), so the details sit right under it, not at the bottom.
+    /// </summary>
+    private void UpdateListHeight()
+    {
+        if (IsWide() || !ViewModel.HasSelection)
+        {
+            ListRow.Height = new GridLength(1, GridUnitType.Star);
+            AppsList.MaxHeight = double.PositiveInfinity;
+            return;
+        }
+
+        var rows = LayoutRoot.RowDefinitions;
+        var used = rows[0].ActualHeight + rows[1].ActualHeight + rows[2].ActualHeight + LayoutRoot.RowSpacing * 4
+            + LayoutRoot.Padding.Top + LayoutRoot.Padding.Bottom + DetailPane.ActualHeight;
+        ListRow.Height = GridLength.Auto;
+        AppsList.MaxHeight = Math.Max(140, LayoutRoot.ActualHeight - used);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
