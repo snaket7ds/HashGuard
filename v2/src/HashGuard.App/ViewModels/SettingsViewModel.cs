@@ -202,6 +202,38 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool HasIgnored => IgnoredHashes.Count + IgnoredPaths.Count > 0;
 
+    /// <summary>Programs you unblocked or ignored, which auto-block leaves alone until the file changes.</summary>
+    public ObservableCollection<AllowedProgramView> AllowedPrograms { get; } = [];
+
+    [ObservableProperty] public partial string AllowedStatus { get; set; } = "";
+
+    /// <summary>Re-reads the allowed programs from the saved settings (one row per program).</summary>
+    public void LoadAllowedPrograms()
+    {
+        AllowedPrograms.Clear();
+        foreach (var path in AppServices.Instance.Settings.AutoBlockExceptions
+            .Select(HashGuardLogic.AutoBlockExceptionPath)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase))
+        {
+            AllowedPrograms.Add(AllowedProgramView.For(path));
+        }
+    }
+
+    /// <summary>Forgets that you allowed it, and blocks it now if it's still flagged malicious.</summary>
+    public async Task BlockAgainAsync(AllowedProgramView program)
+    {
+        var services = AppServices.Instance;
+        var blocked = await Task.Run(() => services.Network.StopAllowing(program.Path));
+        LoadAllowedPrograms();
+        AllowedStatus = blocked
+            ? $"{program.Name} is blocked from the internet again."
+            : !services.Network.IsElevated
+                ? $"{program.Name} is no longer allowed. HashGuard isn't running as administrator, so it will be blocked once it is."
+                : $"{program.Name} is no longer allowed. It isn't flagged malicious right now, so it wasn't blocked; it will be if a scan finds it malicious.";
+    }
+
     public string VirusTotalKeyStatus => KeyStatus(VirusTotalEnabled, VirusTotalKey);
 
     public string MetaDefenderKeyStatus => KeyStatus(MetaDefenderEnabled, MetaDefenderKey);
@@ -247,6 +279,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             Reset(TrustedPublishers, s.TrustedPublishers.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
             Reset(IgnoredHashes, services.IgnoreList.Hashes.Order(StringComparer.OrdinalIgnoreCase));
             Reset(IgnoredPaths, services.IgnoreList.Paths.Order(StringComparer.OrdinalIgnoreCase));
+            LoadAllowedPrograms();
             OnPropertyChanged(nameof(HasIgnored));
             SavedText = "";
         }

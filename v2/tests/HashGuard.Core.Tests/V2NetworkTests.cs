@@ -136,6 +136,29 @@ internal static class V2NetworkTests
             Equal(0, again.BlockMalicious([bad]).Count);
             Equal(0, againFirewall.BlockCalls);
         })),
+        ("Network: Block again forgets that you allowed a program and blocks it", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var sha = new string('e', 64);
+            var cache = new HashCache();
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = sha, Status = "detected", Malicious = 1 });
+            var none = new List<(string, TcpConnection)>();
+            var exceptions = new List<string> { HashGuardLogic.AutoBlockExceptionKey(bad, sha), HashGuardLogic.AutoBlockExceptionKey(bad, new string('f', 64)) };
+            Equal(bad.ToUpperInvariant(), HashGuardLogic.AutoBlockExceptionPath(exceptions[0]));
+
+            var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+            Equal(0, monitor.BlockMalicious([bad]).Count); // Allowed: left alone.
+            True(monitor.StopAllowing(bad));
+            Equal(0, exceptions.Count);
+            True(firewall.Blocked.Contains(bad));
+
+            // Not as administrator: the allowance is still forgotten, nothing is blocked yet.
+            var later = new List<string> { HashGuardLogic.AutoBlockExceptionKey(bad, sha) };
+            var (plain, plainFirewall) = Monitor(dir, () => none, cache: cache, exceptions: later);
+            False(plain.StopAllowing(bad));
+            Equal(0, later.Count);
+            Equal(0, plainFirewall.BlockCalls);
+        })),
         ("File activity: media is skipped, repeats are ignored, a changed file is checked again", () => WithTemp(dir =>
         {
             var queue = new FileActivityQueue();

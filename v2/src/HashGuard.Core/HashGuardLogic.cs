@@ -419,6 +419,13 @@ public static class HashGuardLogic
     public static string AutoBlockExceptionKey(string path, string? sha256) =>
         $"{(path ?? "").Trim().Trim('"').Replace('/', '\\').ToUpperInvariant()}|{(sha256 ?? "").Trim().ToLowerInvariant()}";
 
+    /// <summary>The program path in an allowed-program entry ("PATH|sha256"), or null for a malformed one.</summary>
+    public static string? AutoBlockExceptionPath(string? key)
+    {
+        var bar = (key ?? "").LastIndexOf('|');
+        return bar > 0 ? key![..bar] : null;
+    }
+
     /// <summary>
     /// True when you unblocked this exact file. A different hash (the file was replaced or
     /// updated) is not covered, so auto-block judges the new file afresh.

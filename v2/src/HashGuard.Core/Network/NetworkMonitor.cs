@@ -434,6 +434,33 @@ public sealed class NetworkMonitor : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// Undoes "you allowed this program": forgets every allowed version of it, and blocks it now if
+    /// it's still flagged malicious (and auto-block is on and HashGuard runs as administrator).
+    /// Returns true when it was blocked.
+    /// </summary>
+    public bool StopAllowing(string path)
+    {
+        removeAutoBlockExceptions(HashGuardLogic.AutoBlockExceptionKey(path, ""));
+        lock (gate)
+        {
+            autoBlockAttempted.RemoveWhere(attempted => FirewallRules.PathsEqual(attempted, path));
+        }
+
+        var settings = readSettings();
+        if (!settings.AutoBlockMalicious || !IsElevated)
+        {
+            return false;
+        }
+
+        lock (gate)
+        {
+            ReloadBlockedLocked();
+        }
+
+        return TryAutoBlock(path, settings);
+    }
+
     /// <summary>Blocks one program if it's malicious, isn't HashGuard, isn't blocked yet and wasn't allowed by you.</summary>
     private bool TryAutoBlock(string path, NetworkMonitorSettings settings)
     {

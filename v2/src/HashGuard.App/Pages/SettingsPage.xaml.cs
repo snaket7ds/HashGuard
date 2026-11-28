@@ -151,6 +151,26 @@ public sealed partial class SettingsPage : Page
         });
     }
 
+    public static Visibility VisibleWhenNone(int count) => count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private async void BlockAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: HashGuard.App.ViewModels.AllowedProgramView program } button)
+        {
+            button.IsEnabled = false;
+            try
+            {
+                await ViewModel.BlockAgainAsync(program);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                App.WriteCrashLog(ex);
+                ViewModel.AllowedStatus = $"Couldn't block {program.Name}: {ex.Message}";
+                button.IsEnabled = true;
+            }
+        }
+    }
+
     /// <summary>Shows the chosen tab's settings and scrolls back to the top.</summary>
     private void Sections_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {

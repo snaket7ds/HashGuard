@@ -3,7 +3,8 @@
     x:Class="HashGuard.App.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:HashGuard.App.Pages">
+    xmlns:local="using:HashGuard.App.Pages"
+    xmlns:vm="using:HashGuard.App.ViewModels">
 
     <Page.Resources>
         <Style x:Key="SectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
@@ -404,6 +405,35 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Programs allowed online despite a malicious verdict" Style="{StaticResource SectionHeaderStyle}" AutomationProperties.HeadingLevel="Level2" />
+                    <Border Style="{StaticResource RowStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Programs you unblocked or ignored. Automatic blocking leaves them alone until the file changes. Block again to take that back: a program still flagged malicious is blocked straight away."
+                                       Style="{StaticResource RowHintStyle}" />
+                            <TextBlock Text="None." Style="{StaticResource RowHintStyle}"
+                                       Visibility="{x:Bind local:SettingsPage.VisibleWhenNone(ViewModel.AllowedPrograms.Count), Mode=OneWay}" />
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.AllowedPrograms}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AllowedProgramView">
+                                        <Grid ColumnSpacing="8" Padding="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{x:Bind Path}" Style="{StaticResource RowHintStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" IsTextSelectionEnabled="True" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="Block again" Tag="{x:Bind}" Click="BlockAgain_Click" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{x:Bind ViewModel.AllowedStatus, Mode=OneWay}" Style="{StaticResource RowHintStyle}"
+                                       Visibility="{x:Bind local:SettingsPage.VisibleWhenText(ViewModel.AllowedStatus), Mode=OneWay}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
