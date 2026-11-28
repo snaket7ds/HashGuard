@@ -151,6 +151,34 @@ public sealed partial class SettingsPage : Page
         });
     }
 
+    /// <summary>Shows the chosen tab's settings and scrolls back to the top.</summary>
+    private void Sections_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        ShowSection(sender.SelectedItem?.Tag as string);
+    }
+
+    /// <summary>"Scanning", "Firewall", "Exceptions" or "General".</summary>
+    public void ShowSection(string? section)
+    {
+        if (ScanningPanel is null || SettingsScroller is null)
+        {
+            return; // The tab bar's first selection arrives while the page is still being built.
+        }
+
+        ScanningPanel.Visibility = section is null or "Scanning" ? Visibility.Visible : Visibility.Collapsed;
+        FirewallPanel.Visibility = section == "Firewall" ? Visibility.Visible : Visibility.Collapsed;
+        ExceptionsPanel.Visibility = section == "Exceptions" ? Visibility.Visible : Visibility.Collapsed;
+        GeneralPanel.Visibility = section == "General" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsScroller.ChangeView(null, 0, null, disableAnimation: true);
+        foreach (var item in Sections.Items)
+        {
+            if (item.Tag as string == (section ?? "Scanning") && !item.IsSelected)
+            {
+                item.IsSelected = true;
+            }
+        }
+    }
+
     /// <summary>Copies a key to the clipboard (a PasswordBox doesn't allow copying).</summary>
     private void CopyKey_Click(object sender, RoutedEventArgs e)
     {
