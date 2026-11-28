@@ -28,17 +28,28 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
     /// <summary>Blocking changes Windows Firewall rules, which needs administrator rights.</summary>
     public bool IsElevated => AppServices.Instance.Network.IsElevated;
 
+    /// <summary>On your whitelist: always allowed, even when flagged.</summary>
+    public bool AllowedByYou => View.AllowedByYou;
+
+    /// <summary>Flagged and unblocked for now: blocked again when it closes.</summary>
+    public bool UnblockedUntilClosed => View.UnblockedUntilClosed && !View.Blocked;
+
+    /// <summary>Flagged malicious or suspicious: unblocking it asks whether to whitelist it.</summary>
+    public bool Flagged => View.Verdict.Kind is NetworkVerdictKind.Malicious or NetworkVerdictKind.Suspicious;
+
     public string BlockLabel => View.Blocked ? "Unblock" : "Block";
 
     public string BlockHint => !IsElevated
         ? "Run HashGuard as administrator to block or unblock programs"
-        : View.Blocked ? "Remove HashGuard's Windows Firewall rule for this program" : "Stop this program connecting, with a Windows Firewall rule";
+        : View.Blocked ? "Remove HashGuard's Windows Firewall rule for this program"
+        : AllowedByYou ? "Take it off your whitelist and block it"
+        : "Stop this program connecting, with a Windows Firewall rule";
 
-    /// <summary>"Online", "Blocked", "Idle · 5 min ago"…</summary>
+    /// <summary>"Online", "Blocked", "Allowed by you · Online", "Idle · 5 min ago"…</summary>
     public string Status => View.Blocked
         ? View.Online ? "Blocked · connection still open" : "Blocked"
-        : View.Online ? View.CurrentConnections == 1 ? "Online · 1 connection" : $"Online · {View.CurrentConnections} connections"
-        : View.LastSeenUtc is { } seen ? $"Idle · {Age(DateTimeOffset.UtcNow - seen)}" : "Idle";
+        : (AllowedByYou ? "Whitelisted · " : UnblockedUntilClosed ? "Unblocked until it closes · " : "") + (View.Online ? View.CurrentConnections == 1 ? "Online · 1 connection" : $"Online · {View.CurrentConnections} connections"
+            : View.LastSeenUtc is { } seen ? $"Idle · {Age(DateTimeOffset.UtcNow - seen)}" : "Idle");
 
     public string ConnectedTo => View.Endpoints.Count == 0
         ? "No connections seen this session"
@@ -64,6 +75,9 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
         OnPropertyChanged(nameof(Verdict));
         OnPropertyChanged(nameof(Signer));
         OnPropertyChanged(nameof(Blocked));
+        OnPropertyChanged(nameof(AllowedByYou));
+        OnPropertyChanged(nameof(Flagged));
+        OnPropertyChanged(nameof(UnblockedUntilClosed));
         OnPropertyChanged(nameof(Online));
         OnPropertyChanged(nameof(BlockLabel));
         OnPropertyChanged(nameof(BlockHint));
@@ -236,11 +250,11 @@ public sealed partial class FirewallViewModel : ObservableObject
     }
 
     /// <summary>Unblocks the program; returns an error message, or null when it worked.</summary>
-    public async Task<string?> UnblockAsync(FirewallAppViewModel app)
+    public async Task<string?> UnblockAsync(FirewallAppViewModel app, bool whitelist = false)
     {
         try
         {
-            var removed = await Task.Run(() => AppServices.Instance.Network.Unblock(app.Path));
+            var removed = await Task.Run(() => AppServices.Instance.Network.Unblock(app.Path, whitelist));
             await RefreshAsync();
             return removed == 0 ? "HashGuard found no rule of its own for this program. It may have been removed in Windows Firewall already." : null;
         }
@@ -248,6 +262,29 @@ public sealed partial class FirewallViewModel : ObservableObject
         {
             return ex is System.Runtime.InteropServices.COMException ? $"Windows Firewall refused the change: {ex.Message}" : ex.Message;
         }
+    }
+
+    /// <summary>Puts the program on the whitelist (always allowed); returns a message to show, or null.</summary>
+    public async Task<string?> WhitelistAsync(string path)
+    {
+        try
+        {
+            var message = await Task.Run(() => AppServices.Instance.Network.Whitelist(path));
+            await RefreshAsync();
+            return message;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>Takes the program off the whitelist; it's blocked straight away if it's still flagged malicious.</summary>
+    public async Task<AutoBlockOutcome> RemoveFromWhitelistAsync(string path)
+    {
+        var outcome = await Task.Run(() => AppServices.Instance.Network.StopAllowing(path));
+        await RefreshAsync();
+        return outcome;
     }
 
     /// <summary>Removes every HashGuard rule; returns a message to show.</summary>

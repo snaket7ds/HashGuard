@@ -79,6 +79,14 @@ public sealed partial class FirewallPage : Page
         {
             await UnblockAsync(app);
         }
+        else if (app.AllowedByYou)
+        {
+            // Off the whitelist and blocked, straight away: you already know what it is.
+            if (await ViewModel.BlockAsync(app, alsoInbound: false) is { } error)
+            {
+                await Tell("Couldn't block the program", error);
+            }
+        }
         else
         {
             await BlockAsync(app);
@@ -144,12 +152,128 @@ public sealed partial class FirewallPage : Page
         }
     }
 
+    /// <summary>
+    /// Unblocking is for now only: a flagged program is blocked again when HashGuard restarts,
+    /// unless you whitelist it here.
+    /// </summary>
     private async Task UnblockAsync(FirewallAppViewModel app)
     {
-        if (await ViewModel.UnblockAsync(app) is { } error)
+        var whitelist = false;
+        if (app.Flagged)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = $"Unblock {app.Name}?",
+                Content = new TextBlock
+                {
+                    Text = $"Security vendors flag it: {app.Verdict}. Unblock it until it closes, and HashGuard blocks it again once you close it. Or whitelist it, and it's always allowed (this exact file; a changed file is checked again).",
+                    TextWrapping = TextWrapping.WrapWholeWords,
+                },
+                PrimaryButtonText = "Unblock until it closes",
+                SecondaryButtonText = "Whitelist",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            var choice = await dialog.ShowAsync();
+            if (choice == ContentDialogResult.None)
+            {
+                return;
+            }
+
+            whitelist = choice == ContentDialogResult.Secondary;
+        }
+
+        if (await ViewModel.UnblockAsync(app, whitelist) is { } error)
         {
             await Tell("Couldn't unblock the program", error);
         }
+    }
+
+    public static string WhitelistLabel(bool whitelisted) => whitelisted ? "Remove from whitelist" : "Whitelist";
+
+    public static Visibility ShowWhitelist(bool flaggedOrWhitelisted) => flaggedOrWhitelisted ? Visibility.Visible : Visibility.Collapsed;
+
+    private async void WhitelistToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Selected is not { } app)
+        {
+            return;
+        }
+
+        if (app.AllowedByYou)
+        {
+            var outcome = await ViewModel.RemoveFromWhitelistAsync(app.Path);
+            if (outcome is not (AutoBlockOutcome.Blocked or AutoBlockOutcome.AlreadyBlocked or AutoBlockOutcome.NotMalicious))
+            {
+                await Tell("Removed from the whitelist", outcome == AutoBlockOutcome.NotAdministrator
+                    ? "It isn't blocked yet: HashGuard needs to run as administrator to block it."
+                    : "It isn't blocked right now. It will be when a scan finds it malicious.");
+            }
+
+            return;
+        }
+
+        if (await ViewModel.WhitelistAsync(app.Path) is { } message)
+        {
+            await Tell("Whitelisted", message);
+        }
+    }
+
+    /// <summary>The whitelist: every program you always allow, with Remove.</summary>
+    private async void ShowWhitelist_Click(object sender, RoutedEventArgs e)
+    {
+        var list = new StackPanel { Spacing = 8, MinWidth = 420 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Whitelist",
+            CloseButtonText = "Close",
+            Content = new ScrollViewer { Content = list, MaxHeight = 420 },
+        };
+
+        void Fill()
+        {
+            list.Children.Clear();
+            list.Children.Add(new TextBlock
+            {
+                Text = "Always allowed online, even when flagged malicious. Each entry covers that exact file; if the file changes, it's checked again. Programs flagged malicious that aren't here are blocked.",
+                TextWrapping = TextWrapping.WrapWholeWords,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            });
+            var paths = AppServices.Instance.Settings.AutoBlockExceptions
+                .Select(HashGuardLogic.AutoBlockExceptionPath).OfType<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            if (paths.Count == 0)
+            {
+                list.Children.Add(new TextBlock { Text = "Nothing is whitelisted." });
+            }
+
+            foreach (var path in paths)
+            {
+                var program = HashGuard.App.ViewModels.AllowedProgramView.For(path);
+                var row = new Grid { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var text = new StackPanel();
+                text.Children.Add(new TextBlock { Text = program.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = program.Path, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] });
+                var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center };
+                remove.Click += async (_, _) =>
+                {
+                    remove.IsEnabled = false;
+                    await ViewModel.RemoveFromWhitelistAsync(path);
+                    Fill();
+                };
+                Grid.SetColumn(remove, 1);
+                row.Children.Add(text);
+                row.Children.Add(remove);
+                list.Children.Add(row);
+            }
+        }
+
+        Fill();
+        await dialog.ShowAsync();
     }
 
     private void Scan_Click(object sender, RoutedEventArgs e)

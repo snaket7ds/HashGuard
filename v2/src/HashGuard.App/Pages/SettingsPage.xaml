@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="HashGuard.App.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -323,7 +323,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Block programs flagged as malicious automatically" Style="{StaticResource RowTitleStyle}" />
-                                <TextBlock Text="As soon as a scan finds a program malicious, HashGuard blocks its internet access in Windows Firewall, online or not. It stays blocked until you decide: quarantine it, ignore it, or unblock it on the Firewall page. A program you allow stays allowed until the file changes. Needs HashGuard to run as administrator."
+                                <TextBlock Text="As soon as a scan finds a program malicious, HashGuard blocks its internet access in Windows Firewall, online or not. It stays blocked unless you whitelist it (on the Firewall page, or by ignoring it after a scan). Unblocking it without whitelisting lasts until the program closes; then it's blocked again. Needs HashGuard to run as administrator."
                                            Style="{StaticResource RowHintStyle}" />
                                 <TextBlock Text="Paused: this copy isn't running as administrator. Turn on Run as administrator under General." Style="{StaticResource RowHintStyle}" Foreground="{ThemeResource AttentionTextBrush}"
                                            Visibility="{x:Bind local:SettingsPage.VisibleWhenNot(ViewModel.IsElevated)}" />
@@ -408,10 +408,10 @@
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Text="Programs allowed online despite a malicious verdict" Style="{StaticResource SectionHeaderStyle}" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Text="Whitelisted programs" Style="{StaticResource SectionHeaderStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <Border Style="{StaticResource RowStyle}">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Programs you unblocked or ignored. Automatic blocking leaves them alone until the file changes. Block again to take that back: a program still flagged malicious is blocked straight away."
+                            <TextBlock Text="Flagged programs you whitelisted on the Firewall page, or ignored after a scan. They're always allowed online. Automatic blocking leaves them alone until the file changes. Block again takes one off the list; if it is still flagged malicious, it is blocked straight away."
                                        Style="{StaticResource RowHintStyle}" />
                             <TextBlock Text="None." Style="{StaticResource RowHintStyle}"
                                        Visibility="{x:Bind local:SettingsPage.VisibleWhenNone(ViewModel.AllowedPrograms.Count), Mode=OneWay}" />
@@ -577,8 +577,8 @@
                                 <TextBlock x:Name="BackupStatus" Style="{StaticResource RowHintStyle}" Visibility="Collapsed" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button Content="Back up…" Click="BackupSettings_Click" />
-                                <Button Content="Import…" Click="ImportSettings_Click" />
+                                <Button Content="Back upâ€¦" Click="BackupSettings_Click" />
+                                <Button Content="Importâ€¦" Click="ImportSettings_Click" />
                             </StackPanel>
                         </Grid>
                     </Border>

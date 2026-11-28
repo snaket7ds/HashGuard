@@ -58,6 +58,10 @@ internal static class V2NetworkTests
 
             Equal(1, monitor.Unblock(app));
             False(monitor.Snapshot().Single().Blocked);
+            Equal(0, exceptions.Count); // Unblocking alone never whitelists.
+
+            monitor.Block(app, alsoInbound: false);
+            Equal(1, monitor.Unblock(app, remember: true));
             True(exceptions.Single().StartsWith(HashGuardLogic.AutoBlockExceptionKey(app, ""), StringComparison.Ordinal));
             True(File.ReadAllText(Path.Combine(dir, "actions.log")).Contains("Unblocked"));
         })),
@@ -176,6 +180,70 @@ internal static class V2NetworkTests
             Equal(AutoBlockOutcome.AlreadyBlocked, monitor.StopAllowing(copy));
             Equal(AutoBlockOutcome.NotScanned, monitor.StopAllowing(Write(dir, "never-scanned.exe")));
             True(File.ReadAllText(Path.Combine(dir, "actions.log")).Contains("not blocked now: AlreadyBlocked"));
+        })),
+        ("Network: unblocked for now is blocked again after a restart; whitelisted stays allowed", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var sha = FileHash.Sha256FileAsync(bad).GetAwaiter().GetResult();
+            var cache = new HashCache();
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = sha, Status = "detected", Malicious = 1 });
+            var none = new List<(string, TcpConnection)>();
+            var exceptions = new List<string>();
+
+            var (monitor, _) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+            Equal(bad, monitor.BlockMalicious([bad]).Single());
+            monitor.Unblock(bad); // For now.
+            Equal(0, monitor.BlockMalicious([bad]).Count); // Not again this session.
+            False(monitor.View(bad).AllowedByYou);
+
+            var (restarted, restartedFirewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+            Equal(bad, restarted.BlockMalicious([bad]).Single()); // Blocked by default again.
+            restarted.Unblock(bad, remember: true); // Whitelisted.
+            True(restarted.View(bad).AllowedByYou);
+
+            var (later, laterFirewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+            Equal(0, later.BlockMalicious([bad]).Count);
+            Equal(0, laterFirewall.BlockCalls);
+        })),
+        ("Network: a flagged program unblocked for now is blocked again when it closes; whitelisted never", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var sha = FileHash.Sha256FileAsync(bad).GetAwaiter().GetResult();
+            var cache = new HashCache();
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = sha, Status = "detected", Malicious = 1 });
+            var none = new List<(string, TcpConnection)>();
+            var exceptions = new List<string>();
+            var running = true;
+            var firewall = new FakeFirewall();
+            var monitor = new NetworkMonitor(cache, () => new NetworkMonitorSettings(true, NetworkNotifyModes.Untrusted, true, exceptions, []),
+                exceptions.Add, prefix => exceptions.RemoveAll(e => e.StartsWith(prefix, StringComparison.Ordinal)), firewall,
+                Path.Combine(dir, "seen.json"), Path.Combine(dir, "actions.log"), Path.Combine(dir, "HashGuard.exe"))
+            {
+                ReadConnections = () => [],
+                IsElevated = true,
+                IsRunning = _ => running,
+            };
+
+            monitor.BlockMalicious([bad]);
+            monitor.Unblock(bad); // Until it closes.
+            True(monitor.View(bad).UnblockedUntilClosed);
+            Equal(0, monitor.ReblockClosed().Count); // Still running: stays unblocked.
+            False(firewall.Blocked.Contains(bad));
+
+            running = false;
+            Equal(bad, monitor.ReblockClosed().Single()); // Closed: blocked again.
+            True(firewall.Blocked.Contains(bad));
+            False(monitor.View(bad).UnblockedUntilClosed);
+
+            // Whitelisted: unblocked for good, and closing it changes nothing.
+            Equal<string?>(null, monitor.Whitelist(bad));
+            False(firewall.Blocked.Contains(bad));
+            True(monitor.View(bad).AllowedByYou);
+            running = true;
+            monitor.ReblockClosed();
+            running = false;
+            Equal(0, monitor.ReblockClosed().Count);
+            Equal(0, monitor.BlockMalicious([bad]).Count);
         })),
         ("Hash cache: loads arriving together share one load, so the cache is never emptied mid-load", () =>
         {

@@ -34,6 +34,9 @@
                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                 <DropDownButton.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="Whitelist…" Click="ShowWhitelist_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8FB;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutItem Text="Remove all HashGuard rules…" Click="RemoveAll_Click" IsEnabled="{x:Bind ViewModel.IsElevated, Mode=OneWay}">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
@@ -151,6 +154,9 @@
                                 Visibility="{x:Bind local:FirewallPage.ShowBlock(ViewModel.Selected.Blocked), Mode=OneWay}" />
                         <Button Content="Unblock" Click="Unblock_Click" IsEnabled="{x:Bind ViewModel.IsElevated, Mode=OneWay}"
                                 Visibility="{x:Bind local:FirewallPage.ShowUnblock(ViewModel.Selected.Blocked), Mode=OneWay}" />
+                        <Button Content="{x:Bind local:FirewallPage.WhitelistLabel(ViewModel.Selected.AllowedByYou), Mode=OneWay}" Click="WhitelistToggle_Click"
+                                Visibility="{x:Bind local:FirewallPage.ShowWhitelist(ViewModel.Selected.Flagged), Mode=OneWay}"
+                                ToolTipService.ToolTip="Whitelisted programs are always allowed, even when flagged malicious" />
                         <Button Content="Scan" Click="Scan_Click" ToolTipService.ToolTip="Check this program with your reputation sources" />
                         <Button Content="Show file" Click="ShowFile_Click" />
                     </StackPanel>

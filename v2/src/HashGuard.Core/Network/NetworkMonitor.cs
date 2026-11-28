@@ -31,7 +31,9 @@ public sealed record NetworkAppView(
     int CurrentConnections,
     int TotalConnections,
     DateTimeOffset? LastSeenUtc,
-    IReadOnlyList<NetworkEndpointView> Endpoints)
+    IReadOnlyList<NetworkEndpointView> Endpoints,
+    bool AllowedByYou = false,
+    bool UnblockedUntilClosed = false)
 {
     public bool Untrusted => NetworkVerdict.IsUntrusted(Verdict.Kind, Signed, TrustedPublisher);
 }
@@ -109,6 +111,12 @@ public sealed class NetworkMonitor : IDisposable
     private readonly Dictionary<int, (string Path, DateTime ExpiresUtc)> pidPaths = [];
     private readonly Dictionary<string, (Assessment Value, DateTime ExpiresUtc)> assessments = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> autoBlockAttempted = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Flagged programs you unblocked for now: path to "has been seen running since".</summary>
+    private readonly Dictionary<string, bool> unblockedUntilClosed = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a program is running; replaceable in tests.</summary>
+    internal Func<string, bool> IsRunning { get; init; } = path => ProcessCollector.FindRunning(path).Count > 0;
     private readonly ConcurrentDictionary<string, string> hostNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> hostLookups = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim dnsGate = new(4, 4);
@@ -168,6 +176,16 @@ public sealed class NetworkMonitor : IDisposable
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            // Unblocked-for-now programs are re-blocked once closed, whether watching is on or not.
+            try
+            {
+                ReblockClosed();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Try again next round.
+            }
+
             var enabled = PageOpen || readSettings().Enabled;
             if (enabled)
             {
@@ -291,7 +309,11 @@ public sealed class NetworkMonitor : IDisposable
                 app?.CurrentConnections ?? 0,
                 app?.TotalConnections ?? 0,
                 app?.LastSeenUtc,
-                endpoints);
+                endpoints,
+                assessment.Verdict.Kind is NetworkVerdictKind.Malicious or NetworkVerdictKind.Suspicious
+                    && hashCache.TryGetKnownHash(path, out var knownSha)
+                    && HashGuardLogic.IsAutoBlockException(settings.AutoBlockExceptions, path, knownSha),
+                unblockedUntilClosed.ContainsKey(path));
         }
     }
 
@@ -323,10 +345,11 @@ public sealed class NetworkMonitor : IDisposable
     }
 
     /// <summary>
-    /// Removes HashGuard's rules for the program and remembers that you allowed this exact file,
-    /// so auto-block leaves it alone until the file changes. Returns how many rules were removed.
+    /// Removes HashGuard's rules for the program. With <paramref name="remember"/>, it remembers
+    /// that you allowed this exact file, so auto-block leaves it alone until the file changes;
+    /// without, it's only left alone until HashGuard restarts. Returns how many rules were removed.
     /// </summary>
-    public int Unblock(string path)
+    public int Unblock(string path, bool remember = false)
     {
         RequireElevated();
         var removed = firewall.Unblock(path);
@@ -337,13 +360,107 @@ public sealed class NetworkMonitor : IDisposable
             autoBlockAttempted.Add(path);
         }
 
-        RememberAllowed(path);
+        var untilClosed = !remember && VerdictOf(path).Kind == NetworkVerdictKind.Malicious;
+        lock (gate)
+        {
+            unblockedUntilClosed.Remove(path);
+            if (untilClosed)
+            {
+                unblockedUntilClosed[path] = IsRunning(path);
+            }
+        }
+
+        if (remember)
+        {
+            RememberAllowed(path);
+        }
+
         if (removed > 0)
         {
-            Log("Unblocked (auto-block will leave this file alone)", path);
+            Log(remember ? "Unblocked and whitelisted" : untilClosed ? "Unblocked until the program closes" : "Unblocked", path);
         }
 
         return removed;
+    }
+
+    /// <summary>
+    /// Whitelists the program: always allowed from now on (this exact file, until it changes).
+    /// Lifts HashGuard's block when there is one. Returns a message when the block stays because
+    /// removing it needs administrator rights, otherwise null.
+    /// </summary>
+    public string? Whitelist(string path)
+    {
+        bool blocked;
+        lock (gate)
+        {
+            blocked = blockedPaths.Any(b => FirewallRules.PathsEqual(b, path));
+            unblockedUntilClosed.Remove(path);
+            autoBlockAttempted.Add(path);
+        }
+
+        if (blocked && IsElevated)
+        {
+            Unblock(path, remember: true);
+            return null;
+        }
+
+        RememberAllowed(path);
+        Log("Whitelisted", path);
+        return blocked ? $"{NetworkActivityTracker.DisplayName(path)} is whitelisted, but still blocked in Windows Firewall until HashGuard runs as administrator and you unblock it." : null;
+    }
+
+    /// <summary>
+    /// Every few seconds: a flagged program you unblocked for now is blocked again once it has
+    /// closed (after being seen running). Returns the programs blocked again.
+    /// </summary>
+    public IReadOnlyList<string> ReblockClosed()
+    {
+        List<KeyValuePair<string, bool>> pending;
+        lock (gate)
+        {
+            if (unblockedUntilClosed.Count == 0)
+            {
+                return [];
+            }
+
+            pending = [.. unblockedUntilClosed];
+        }
+
+        var settings = readSettings();
+        var reblocked = new List<string>();
+        foreach (var (path, seenRunning) in pending)
+        {
+            if (IsRunning(path))
+            {
+                if (!seenRunning)
+                {
+                    lock (gate)
+                    {
+                        unblockedUntilClosed[path] = true;
+                    }
+                }
+
+                continue;
+            }
+
+            if (!seenRunning)
+            {
+                continue; // Not started yet since you unblocked it.
+            }
+
+            lock (gate)
+            {
+                unblockedUntilClosed.Remove(path);
+                autoBlockAttempted.Remove(path);
+            }
+
+            if (settings.AutoBlockMalicious && IsElevated && TryAutoBlock(path, settings))
+            {
+                reblocked.Add(path);
+            }
+        }
+
+        return reblocked;
     }
 
     /// <summary>The paths HashGuard's rules block right now.</summary>
@@ -364,12 +481,8 @@ public sealed class NetworkMonitor : IDisposable
         lock (gate)
         {
             blockedPaths.Clear();
+            // Left alone until HashGuard restarts, not whitelisted: only you whitelist a program.
             autoBlockAttempted.UnionWith(paths);
-        }
-
-        foreach (var path in paths)
-        {
-            RememberAllowed(path);
         }
 
         Log($"Removed all HashGuard firewall rules ({removed})", "Windows Firewall");
@@ -445,7 +558,7 @@ public sealed class NetworkMonitor : IDisposable
             return $"{NetworkActivityTracker.DisplayName(path)} is still blocked in Windows Firewall. Run HashGuard as administrator, then unblock it on the Firewall page.";
         }
 
-        Unblock(path);
+        Unblock(path, remember: true); // Ignoring it is your whitelist.
         return null;
     }
 
