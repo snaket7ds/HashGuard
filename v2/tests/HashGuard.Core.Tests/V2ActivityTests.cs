@@ -10,6 +10,24 @@ internal static class V2ActivityTests
 
     public static (string Name, Action Test)[] All =>
     [
+        ("Activity: Needs action lists a file once, at its latest result; whitelisted counts as handled", () =>
+        {
+            var sha = new string('a', 64);
+            const string path = @"C:\Apps\speed.exe";
+            ActivityLogRow Flagged(int minute) => new(new DateTime(2026, 11, 27, 23, minute, 0), "detected", "High", 95, "", "", 1, 0, "Speedtest", "1", sha, path, "", "");
+            var rows = new[] { Flagged(31), Flagged(23), Flagged(20) };
+
+            var feed = ActivityFeed.Build(rows, [], [], _ => false);
+            var needs = ActivityFeed.Visible(feed, ActivityShow.NeedsAction, null, new HashSet<int>());
+            Equal(1, needs.Count);
+            Equal(new DateTime(2026, 11, 27, 23, 31, 0), needs[0].When);
+
+            var whitelist = new List<string> { HashGuardLogic.AutoBlockExceptionKey(path, sha) };
+            var none = new HashSet<string>();
+            True(ActivityFeed.IsHandled(rows[0], none, none, none, whitelist));
+            var handled = ActivityFeed.Build(rows, [], [], row => ActivityFeed.IsHandled(row, none, none, none, whitelist));
+            Equal(0, ActivityFeed.Visible(handled, ActivityShow.NeedsAction, null, new HashSet<int>()).Count);
+        }),
         ("Quarantine: moves the file, lists it and logs it in v1's format", () => WithTemp(dir =>
         {
             var file = Write(dir, "bad.exe", "payload");
@@ -171,6 +189,17 @@ internal static class V2ActivityTests
                 row => ActivityFeed.IsHandled(row, new HashSet<string>(), new HashSet<string>(), new HashSet<string>([quarantined.OriginalPath], StringComparer.OrdinalIgnoreCase)));
 
             Equal("Blocked net.exe in Windows Firewall", feed[0].Title);
+
+            // Each firewall action reads plainly.
+            string Title(string action) => ActivityFeed.ParseFirewallLine($"2026-11-27 23:31:00 -06:00\t{action}\tC:\\Apps\\speed.exe")!.Title;
+            Equal("Whitelisted speed.exe", Title("Unblocked and whitelisted"));
+            Equal("Unblocked speed.exe until it closes", Title("Unblocked until the program closes"));
+            Equal("Blocked speed.exe again", Title(NetworkMonitor.BlockedAgainAction));
+            Equal("Blocked speed.exe", Title(NetworkMonitor.AutoBlockedAction));
+            Equal("Removed speed.exe from the whitelist and blocked it", Title($"{NetworkMonitor.RemovedFromWhitelistAction} and blocked (malicious verdict)"));
+            Equal("Removed speed.exe from the whitelist", Title($"{NetworkMonitor.RemovedFromWhitelistAction} (not flagged malicious now, so not blocked)"));
+            Equal("Removed speed.exe from the whitelist", Title("No longer allowed; not blocked now: NotMalicious"));
+            True(ActivityFeed.ParseFirewallLine("2026-11-27 23:31:00 -06:00\tRemoved from whitelist (already blocked)\tC:\\Apps\\speed.exe")!.Detail.StartsWith("Already blocked · ", StringComparison.Ordinal));
             Equal("Quarantined q.exe", feed[1].Title);
             Equal(ActivityKind.Handled, feed[2].Kind);
         }),

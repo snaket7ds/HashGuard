@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Principal;
 
@@ -454,7 +454,7 @@ public sealed class NetworkMonitor : IDisposable
                 autoBlockAttempted.Remove(path);
             }
 
-            if (settings.AutoBlockMalicious && IsElevated && TryAutoBlock(path, settings))
+            if (settings.AutoBlockMalicious && IsElevated && TryAutoBlockOutcome(path, settings, hashIfUnknown: false, BlockedAgainAction) == AutoBlockOutcome.Blocked)
             {
                 reblocked.Add(path);
             }
@@ -581,7 +581,7 @@ public sealed class NetworkMonitor : IDisposable
             : Decide();
         if (outcome != AutoBlockOutcome.Blocked)
         {
-            Log($"No longer allowed; not blocked now: {outcome}", path);
+            Log($"{RemovedFromWhitelistAction} ({WhyNotBlocked(outcome)})", path);
         }
 
         return outcome;
@@ -596,11 +596,28 @@ public sealed class NetworkMonitor : IDisposable
                 ReloadBlockedLocked();
             }
 
-            return TryAutoBlockOutcome(path, settings, hashIfUnknown: true);
+            return TryAutoBlockOutcome(path, settings, hashIfUnknown: true, $"{RemovedFromWhitelistAction} and blocked (malicious verdict)");
         }
     }
 
     /// <summary>Blocks one program if it's malicious, isn't HashGuard, isn't blocked yet and wasn't allowed by you.</summary>
+    /// <summary>The firewall log's words for these actions; the Activity page turns them into titles.</summary>
+    public const string AutoBlockedAction = "Auto-blocked (malicious verdict)";
+    public const string BlockedAgainAction = "Blocked again (the program closed)";
+    public const string RemovedFromWhitelistAction = "Removed from whitelist";
+
+    private static string WhyNotBlocked(AutoBlockOutcome outcome) => outcome switch
+    {
+        AutoBlockOutcome.AlreadyBlocked or AutoBlockOutcome.AlreadyTried => "already blocked",
+        AutoBlockOutcome.NotMalicious => "not flagged malicious now, so not blocked",
+        AutoBlockOutcome.NotScanned => "no scan result, so not blocked",
+        AutoBlockOutcome.FileMissing => "the file isn't there",
+        AutoBlockOutcome.AutoBlockOff => "automatic blocking is off",
+        AutoBlockOutcome.NotAdministrator => "not blocked: HashGuard isn't running as administrator",
+        AutoBlockOutcome.Failed => "Windows Firewall refused the block",
+        _ => "not blocked",
+    };
+
     private bool TryAutoBlock(string path, NetworkMonitorSettings settings) =>
         TryAutoBlockOutcome(path, settings, hashIfUnknown: false) == AutoBlockOutcome.Blocked;
 
@@ -608,7 +625,7 @@ public sealed class NetworkMonitor : IDisposable
     /// The block itself. With <paramref name="hashIfUnknown"/> (a block you asked for), a program
     /// whose file details changed since the scan is hashed again to find its verdict.
     /// </summary>
-    private AutoBlockOutcome TryAutoBlockOutcome(string path, NetworkMonitorSettings settings, bool hashIfUnknown)
+    private AutoBlockOutcome TryAutoBlockOutcome(string path, NetworkMonitorSettings settings, bool hashIfUnknown, string logAction = AutoBlockedAction)
     {
         lock (gate)
         {
@@ -670,7 +687,7 @@ public sealed class NetworkMonitor : IDisposable
                 blockedPaths.Add(FirewallRules.NormalizePath(path));
             }
 
-            Log("Auto-blocked (malicious verdict)", path);
+            Log(logAction, path);
             AutoBlocked?.Invoke(View(path, settings));
             return AutoBlockOutcome.Blocked;
         }

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace HashGuard.Core;
 
@@ -50,7 +50,15 @@ public static class ActivityFeed
             return [.. entries.Where(entry => !entry.Folded || expandedBatches.Contains(entry.BatchId))];
         }
 
-        return [.. entries.Where(entry => !entry.Summary && Matches(entry, show) && (query.Length == 0 || Contains(entry, query)))];
+        var rows = entries.Where(entry => !entry.Summary && Matches(entry, show) && (query.Length == 0 || Contains(entry, query)));
+        if (show == ActivityShow.NeedsAction)
+        {
+            // One row per file: every scan logs it again, but only its latest result needs you.
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            rows = rows.Where(entry => seen.Add(entry.Row is { Sha256.Length: > 0 } row ? row.Sha256 : entry.Path));
+        }
+
+        return [.. rows];
     }
 
     /// <summary>A check the user should still look at: flagged, failed or high risk, and not handled.</summary>
@@ -77,14 +85,16 @@ public static class ActivityFeed
 
     /// <summary>
     /// Whether a logged check was dealt with: ignored at the time, or marked handled, or its file
-    /// or hash is now on the ignore list, or the file was quarantined.
+    /// or hash is now on the ignore list, or the file was quarantined, or you whitelisted it.
     /// </summary>
     public static bool IsHandled(
         ActivityLogRow row,
         IReadOnlySet<string> ignoredHashes,
         IReadOnlySet<string> ignoredPaths,
-        IReadOnlySet<string> quarantinedPaths) =>
+        IReadOnlySet<string> quarantinedPaths,
+        IReadOnlyCollection<string>? whitelist = null) =>
         HashGuardLogic.IsIgnoredStatus(row.Status)
+        || (whitelist is not null && HashGuardLogic.IsAutoBlockException(whitelist, row.Path, row.Sha256))
         || row.Notes.StartsWith("Handled:", StringComparison.OrdinalIgnoreCase)
         || HashGuardLogic.HasIgnoreNote(row.Notes)
         || HashGuardLogic.NoteIndicatesQuarantined(row.Notes)
@@ -189,13 +199,40 @@ public static class ActivityFeed
             return null;
         }
 
-        var file = NetworkActivityTracker.DisplayName(parts[2]);
+        var path = parts[2];
+        var file = NetworkActivityTracker.DisplayName(path);
         var action = parts[1];
-        var title = action.StartsWith("Unblocked", StringComparison.OrdinalIgnoreCase) ? $"{file} can connect again"
-            : action.StartsWith("Auto-blocked", StringComparison.OrdinalIgnoreCase) ? $"Auto-blocked {file}"
-            : action.StartsWith("Blocked", StringComparison.OrdinalIgnoreCase) ? $"Blocked {file} in Windows Firewall"
-            : $"{action}: {file}";
-        return new ActivityEntry(ActivityText.ParseTimestamp(parts[0]), ActivityKind.Firewall, title, $"{action} · {parts[2]}", "Firewall", parts[2]);
+        var (title, detail) = FirewallTitle(action, file, path);
+        return new ActivityEntry(ActivityText.ParseTimestamp(parts[0]), ActivityKind.Firewall, title, detail, "Firewall", path);
+    }
+
+    /// <summary>A plain title for each firewall action, and the detail line under it (why, then where).</summary>
+    internal static (string Title, string Detail) FirewallTitle(string action, string file, string path)
+    {
+        bool Is(string prefix) => action.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        var reason = action.IndexOf('(') is var open and >= 0 && action.EndsWith(')') ? action[(open + 1)..^1] : "";
+        string Detail(string why = "") => why.Length > 0 ? $"{char.ToUpperInvariant(why[0])}{why[1..]} · {path}" : path;
+
+        if (path == "Windows Firewall")
+        {
+            return (action, "Windows Firewall");
+        }
+
+        return true switch
+        {
+            _ when Is("Unblocked and whitelisted") || Is("Whitelisted") => ($"Whitelisted {file}", Detail("always allowed, even when flagged")),
+            _ when Is("Unblocked until the program closes") => ($"Unblocked {file} until it closes", Detail("blocked again once it closes")),
+            _ when Is("Unblocked") => ($"{file} can connect again", Detail()),
+            _ when Is(NetworkMonitor.BlockedAgainAction) => ($"Blocked {file} again", Detail("it closed after being unblocked")),
+            _ when Is($"{NetworkMonitor.RemovedFromWhitelistAction} and blocked") => ($"Removed {file} from the whitelist and blocked it", Detail("flagged malicious")),
+            _ when Is(NetworkMonitor.RemovedFromWhitelistAction) => ($"Removed {file} from the whitelist", Detail(reason)),
+            // Written by beta 3 builds before this wording.
+            _ when Is("No longer allowed") => ($"Removed {file} from the whitelist", Detail()),
+            _ when Is("Auto-block failed") => ($"Couldn't block {file}", Detail(action.Split(':', 2) is [_, var why] ? why.Trim() : "")),
+            _ when Is("Auto-blocked") => ($"Blocked {file}", Detail("flagged malicious")),
+            _ when Is("Blocked") => ($"Blocked {file} in Windows Firewall", Detail(action.Contains("incoming", StringComparison.OrdinalIgnoreCase) ? "outgoing and incoming" : "")),
+            _ => ($"{action}: {file}", Detail()),
+        };
     }
 
     /// <summary>The newest 1,000 lines of the firewall action log, or none.</summary>

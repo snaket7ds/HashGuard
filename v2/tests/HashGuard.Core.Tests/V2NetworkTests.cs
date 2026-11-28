@@ -179,7 +179,7 @@ internal static class V2NetworkTests
             True(firewall.Blocked.Contains(copy));
             Equal(AutoBlockOutcome.AlreadyBlocked, monitor.StopAllowing(copy));
             Equal(AutoBlockOutcome.NotScanned, monitor.StopAllowing(Write(dir, "never-scanned.exe")));
-            True(File.ReadAllText(Path.Combine(dir, "actions.log")).Contains("not blocked now: AlreadyBlocked"));
+            True(File.ReadAllText(Path.Combine(dir, "actions.log")).Contains("Removed from whitelist (already blocked)"));
         })),
         ("Network: unblocked for now is blocked again after a restart; whitelisted stays allowed", () => WithTemp(dir =>
         {

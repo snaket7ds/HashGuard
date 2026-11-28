@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HashGuard.App.Services;
@@ -145,9 +145,10 @@ public sealed partial class ActivityViewModel : ObservableObject
             var rows = services.ActivityLog.Read();
             var quarantine = services.Quarantine.Entries;
             var quarantined = new HashSet<string>(quarantine.Select(entry => entry.OriginalPath), StringComparer.OrdinalIgnoreCase);
+            var whitelist = services.Settings.AutoBlockExceptions.ToList();
             var hashes = services.IgnoreList.Hashes;
             var paths = services.IgnoreList.Paths;
-            return ActivityFeed.Build(rows, quarantine, ActivityFeed.ReadFirewallLines(), row => ActivityFeed.IsHandled(row, hashes, paths, quarantined));
+            return ActivityFeed.Build(rows, quarantine, ActivityFeed.ReadFirewallLines(), row => ActivityFeed.IsHandled(row, hashes, paths, quarantined, whitelist));
         });
 
         if (version != loadVersion)
@@ -157,7 +158,7 @@ public sealed partial class ActivityViewModel : ObservableObject
 
         entries = loaded;
         items.Clear();
-        var needsAction = loaded.Count(ActivityFeed.NeedsAction);
+        var needsAction = ActivityFeed.Visible(loaded, ActivityShow.NeedsAction, null, new HashSet<int>()).Count; // One per file, like the list.
         NeedsActionCount = needsAction == 0 ? "" : needsAction.ToString("N0", CultureInfo.CurrentCulture);
         IsLoading = false;
         Rebuild(keepPosition: false);
