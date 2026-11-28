@@ -136,6 +136,29 @@ public sealed partial class ActivityViewModel : ObservableObject
 
     partial void OnShowChanged(ActivityShow value) => Rebuild(keepPosition: false);
 
+    /// <summary>The Needs action rows "Ignore all" would ignore: those listed now that have a hash.</summary>
+    private List<ActivityEntry> Ignorable { get; set; } = [];
+
+    public bool CanIgnoreAll => Ignorable.Count > 0;
+
+    public string IgnoreAllText => Ignorable.Count == 1 ? "Ignore 1" : $"Ignore all {Ignorable.Count.ToString("N0", CultureInfo.CurrentCulture)}";
+
+    /// <summary>Ignores every file listed under Needs action (as shown, search included) by hash.</summary>
+    public async Task IgnoreAllAsync()
+    {
+        var services = AppServices.Instance;
+        var hashes = Ignorable.Select(entry => entry.Row!.Sha256).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        await Task.Run(() =>
+        {
+            foreach (var sha in hashes)
+            {
+                services.IgnoreList.AddHash(sha);
+            }
+        });
+        services.NotifyFindingsChanged();
+        await LoadAsync();
+    }
+
     partial void OnSearchChanged(string value) => Rebuild(keepPosition: false);
 
     /// <summary>Reads the history again. Rows keep their place when nothing changed above them.</summary>
@@ -218,6 +241,11 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
 
         IsEmpty = visible.Count == 0;
+        Ignorable = Show == ActivityShow.NeedsAction
+            ? [.. visible.Where(entry => entry.Row is { Sha256.Length: > 0 } && ActivityFeed.NeedsAction(entry))]
+            : [];
+        OnPropertyChanged(nameof(CanIgnoreAll));
+        OnPropertyChanged(nameof(IgnoreAllText));
         EmptyText = entries.Count == 0
             ? "No activity yet. Scans, quarantined files and firewall actions show up here."
             : "Nothing matches.";

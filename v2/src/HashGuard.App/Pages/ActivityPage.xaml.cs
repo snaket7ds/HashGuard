@@ -108,6 +108,43 @@ public sealed partial class ActivityPage : Page
         await ViewModel.LoadAsync();
     }
 
+    /// <summary>Ignore all, after a confirmation flyout: every file listed under Needs action stops being flagged.</summary>
+    private void IgnoreAll_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = new Button { Content = ViewModel.IgnoreAllText, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var flyout = new Flyout
+        {
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                MaxWidth = 340,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "HashGuard stops flagging each of these files (by hash). Nothing is unblocked: a program flagged malicious stays blocked unless you whitelist it on the Firewall page. Settings > Exceptions lists ignored files, with Stop ignoring.",
+                        TextWrapping = TextWrapping.WrapWholeWords,
+                    },
+                    confirm,
+                },
+            },
+        };
+        confirm.Click += async (_, _) =>
+        {
+            flyout.Hide();
+            IgnoreAllButton.IsEnabled = false;
+            try
+            {
+                await ViewModel.IgnoreAllAsync();
+            }
+            finally
+            {
+                IgnoreAllButton.IsEnabled = true;
+            }
+        };
+        flyout.ShowAt(IgnoreAllButton);
+    }
+
     private void ShowInFolder_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is ActivityItemViewModel item)
