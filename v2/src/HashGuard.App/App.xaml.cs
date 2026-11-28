@@ -1,4 +1,4 @@
-using H.NotifyIcon;
+﻿using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using HashGuard.Core;
 using Microsoft.UI.Xaml;
@@ -117,10 +117,13 @@ public partial class App : Application
             _ = Task.Run(() => services.Integration.RepairAtStartup(services.Settings));
         }
 
-        // Update checks: a minute after start, then every 6 hours, when switched on. Installing waits for you.
+        // Update checks: a minute after start, then every 6 hours, when switched on. Running as
+        // administrator, a new release is installed by itself (as HashGuard 1.x did), after the same
+        // checksum, release-signature and publisher checks as Install update; without administrator
+        // rights you're told, and install it from Settings.
         services.UpdateFound += offer => window.DispatcherQueue.TryEnqueue(() => tray?.ShowNotification(
-            $"HashGuard {offer.Version} is available",
-            "Open HashGuard, then Settings → Updates, to install it.",
+            Program.IsElevated() ? $"Updating HashGuard to {offer.Version}" : $"HashGuard {offer.Version} is available",
+            Program.IsElevated() ? "HashGuard installs it and starts again in a moment." : "Open HashGuard, then Settings → General → Updates, to install it.",
             NotificationIcon.Info));
         _ = Task.Run(async () =>
         {
@@ -131,11 +134,30 @@ public partial class App : Application
                 {
                     try
                     {
-                        await services.CheckForUpdateAsync();
+                        if (await services.CheckForUpdateAsync() is { } offer && Program.IsElevated())
+                        {
+                            // Not in the middle of a scan.
+                            while (services.Scans.IsBusy)
+                            {
+                                await Task.Delay(TimeSpan.FromSeconds(30));
+                            }
+
+                            if (await services.DownloadAndInstallAsync(offer))
+                            {
+                                window.DispatcherQueue.TryEnqueue(ExitApp); // The update script swaps the file and starts the new version.
+                                return;
+                            }
+                        }
                     }
-                    catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or System.Text.Json.JsonException)
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                     {
                         // Offline or GitHub busy: try again next time.
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                    {
+                        // A release that fails its checks (or a file that can't be written) is never
+                        // installed; note why, and try again next time.
+                        WriteCrashLog(ex);
                     }
                 }
 

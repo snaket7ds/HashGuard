@@ -541,7 +541,11 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Check for updates automatically" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Check for updates automatically" Style="{StaticResource RowTitleStyle}" />
+                                    <TextBlock Text="Checks GitHub a minute after HashGuard starts, then every 6 hours. Running as administrator, a new release is installed by itself after its checksum and signature are verified; otherwise you're told and install it above."
+                                               Style="{StaticResource RowHintStyle}" />
+                                </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AutoUpdateChecks, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="0"
                                               AutomationProperties.Name="Check for updates automatically" />
                             </Grid>
