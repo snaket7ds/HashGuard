@@ -45,6 +45,8 @@
                         <TextBlock Text="{x:Bind TimeText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Margin="0,0,6,0"
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         <Button Content="{x:Bind FoldText, Mode=OneWay}" Tag="{x:Bind Self}" Click="Fold_Click" Visibility="{x:Bind CanFold}" />
+                        <Button Content="Ignore" Tag="{x:Bind Self}" Click="Ignore_Click" Visibility="{x:Bind CanIgnore}"
+                                ToolTipService.ToolTip="Stop flagging this exact file; a flagged program is also allowed online" />
                         <ToggleButton Content="Details" IsChecked="{x:Bind IsExpanded, Mode=TwoWay}" Visibility="{x:Bind HasDetails}" />
                     </StackPanel>
 
@@ -93,20 +95,23 @@
             </Button>
         </Grid>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
-            <SelectorBar x:Name="Filters" SelectionChanged="Filters_SelectionChanged">
-                <SelectorBarItem Text="All" Tag="All" IsSelected="True" />
-                <SelectorBarItem Text="Needs action" Tag="NeedsAction" />
-                <SelectorBarItem Text="Unknown" Tag="Unknown" />
-                <SelectorBarItem Text="Quarantine and firewall" Tag="Actions" />
-            </SelectorBar>
-            <Border Style="{StaticResource ChipStyle}" VerticalAlignment="Center" Background="{ThemeResource AttentionTintBrush}"
-                    Visibility="{x:Bind local:ActivityPage.HasText(ViewModel.NeedsActionCount), Mode=OneWay}"
-                    ToolTipService.ToolTip="Checks that still need action">
-                <TextBlock Text="{x:Bind ViewModel.NeedsActionCount, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
-                           Foreground="{ThemeResource AttentionTextBrush}" />
-            </Border>
-        </StackPanel>
+        <SelectorBar Grid.Row="1" x:Name="Filters" SelectionChanged="Filters_SelectionChanged">
+            <SelectorBarItem Text="All" Tag="All" IsSelected="True" />
+            <SelectorBarItem Tag="NeedsAction" AutomationProperties.Name="Needs action">
+                <!-- The count sits with the tab it counts. -->
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Needs action" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource ChipStyle}" Padding="7,0" VerticalAlignment="Center" Background="{ThemeResource AttentionTintBrush}"
+                            Visibility="{x:Bind local:ActivityPage.HasText(ViewModel.NeedsActionCount), Mode=OneWay}"
+                            ToolTipService.ToolTip="Files that still need action">
+                        <TextBlock Text="{x:Bind ViewModel.NeedsActionCount, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource AttentionTextBrush}" />
+                    </Border>
+                </StackPanel>
+            </SelectorBarItem>
+            <SelectorBarItem Text="Unknown" Tag="Unknown" />
+            <SelectorBarItem Text="Quarantine and firewall" Tag="Actions" />
+        </SelectorBar>
 
         <Grid Grid.Row="2">
             <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,40,0,0" />

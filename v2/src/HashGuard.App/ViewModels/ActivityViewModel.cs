@@ -43,6 +43,12 @@ public sealed partial class ActivityItemViewModel(ActivityEntry entry, int folde
 
     public bool CanFold => Entry.Summary && foldedCount > 0;
 
+    /// <summary>A check that still needs you, which you can ignore from here.</summary>
+    public bool CanIgnore => ActivityFeed.NeedsAction(Entry) && Entry.Row is { Sha256.Length: > 0 };
+
+    /// <summary>Flagged malicious: ignoring it also whitelists it in the firewall.</summary>
+    public bool IsFlaggedMalicious => Entry.Row is { Malicious: > 0 };
+
     public bool CanShowInFolder => !string.IsNullOrWhiteSpace(Entry.Path) && File.Exists(ActivityText.FriendlyPath(Entry.Path));
 
     public string Glyph => Entry.Summary ? "" : Kind switch
