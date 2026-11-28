@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using HashGuard.Core;
 
 namespace HashGuard.App.ViewModels;
@@ -26,7 +26,7 @@ public sealed partial class FindingViewModel : ObservableObject
 
     public string Name => ActivityText.DisplayName(Result.ProcessNames, Result.Path);
 
-    public string PathText => ActivityText.FriendlyPath(Result.Path);
+    public string PathText => ActivityText.ShortPath(Result.Path);
 
     /// <summary>Glyph for the tile: error mark for threats, warning for the rest.</summary>
     public string Glyph => Kind switch

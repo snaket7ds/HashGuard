@@ -9,6 +9,9 @@ namespace HashGuard.App.ViewModels;
 /// <summary>One cached result: a file hash and what the reputation sources said about it.</summary>
 public sealed record CachedResultRow(string Sha256, string Name, string Path, string Verdict, string Checked, ActivityKind Tone)
 {
+    /// <summary>The path as shown: Store apps by name, everything else in full.</summary>
+    public string DisplayPath => ActivityText.ShortPath(Path);
+
     public string ShortHash => Sha256.Length > 16 ? $"{Sha256[..16]}…" : Sha256;
 
     public static CachedResultRow From(HashCache.StoredHash stored)

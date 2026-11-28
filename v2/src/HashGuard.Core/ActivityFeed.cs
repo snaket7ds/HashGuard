@@ -112,7 +112,7 @@ public static class ActivityFeed
         {
             var name = ActivityText.DisplayName(row.ProcessNames, row.Path);
             var description = ActivityText.Describe(row.Status, row.Malicious, row.Suspicious, isHandled(row), name);
-            var detail = string.Join(" · ", new[] { ActivityText.FriendlyTrust(row.Trust), ActivityText.FriendlyPath(row.Path) }.Where(part => part.Length > 0));
+            var detail = string.Join(" · ", new[] { ActivityText.FriendlyTrust(row.Trust), ActivityText.ShortPath(row.Path) }.Where(part => part.Length > 0));
             return new ActivityEntry(row.When, description.Kind, description.Title, detail, description.Pill, row.Path, Row: row);
         }).ToList();
 
@@ -211,7 +211,7 @@ public static class ActivityFeed
     {
         bool Is(string prefix) => action.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         var reason = action.IndexOf('(') is var open and >= 0 && action.EndsWith(')') ? action[(open + 1)..^1] : "";
-        string Detail(string why = "") => why.Length > 0 ? $"{char.ToUpperInvariant(why[0])}{why[1..]} · {path}" : path;
+        string Detail(string why = "") => why.Length > 0 ? $"{char.ToUpperInvariant(why[0])}{why[1..]} · {ActivityText.ShortPath(path)}" : ActivityText.ShortPath(path);
 
         if (path == "Windows Firewall")
         {

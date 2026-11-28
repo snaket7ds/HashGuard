@@ -10,6 +10,13 @@ internal static class V2ActivityTests
 
     public static (string Name, Action Test)[] All =>
     [
+        ("Activity: Microsoft Store apps show by name, other paths in full", () =>
+        {
+            Equal("Speedtest (Microsoft Store app)", ActivityText.ShortPath(@"C:\Program Files\WindowsApps\Ookla.SpeedtestbyOokla_1.27.200.0_x64__43tkc6nmykmb6\Speedtest.exe"));
+            Equal(@"C:\Tools\app.exe", ActivityText.ShortPath(@"C:\Tools\app.exe"));
+            Equal(@"C:\Tools\app.exe", ActivityText.ShortPath(@"\??\C:\Tools\app.exe"));
+            Equal("", ActivityText.ShortPath(null));
+        }),
         ("Activity: Needs action lists a file once, at its latest result; whitelisted counts as handled", () =>
         {
             var sha = new string('a', 64);

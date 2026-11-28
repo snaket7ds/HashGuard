@@ -61,6 +61,9 @@
                             AutomationProperties.Name="Search programs" />
             <StackPanel x:Name="FilterChecks" Grid.Column="1" Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
                 <CheckBox Content="Hide trusted publishers" MinWidth="0" IsChecked="{x:Bind ViewModel.HideTrusted, Mode=TwoWay}" />
+                <Border Width="1" Height="20" VerticalAlignment="Center" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <TextBlock Text="Show:" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           ToolTipService.ToolTip="With none ticked, the programs running now" />
                 <CheckBox Content="Show idle" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowIdle, Mode=TwoWay}"
                           ToolTipService.ToolTip="Programs that ran this session and are closed now" />
                 <!-- Blocked and whitelisted programs, running or not. -->
@@ -106,9 +109,9 @@
                                     <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="15" Foreground="{x:Bind local:FirewallPage.ToneText(Tone), Mode=OneWay}" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                     <TextBlock Text="{x:Bind ConnectedTo, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis" />
+                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{x:Bind ConnectedTo, Mode=OneWay}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
@@ -119,8 +122,10 @@
                                         </Border>
                                         <TextBlock Text="{x:Bind Connection, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                                     </StackPanel>
-                                    <TextBlock Text="{x:Bind Verdict, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
-                                               Foreground="{x:Bind local:FirewallPage.ToneText(Tone), Mode=OneWay}" />
+                                    <Border Style="{StaticResource ChipStyle}" Padding="8,1" HorizontalAlignment="Right" Background="{x:Bind local:FirewallPage.ToneTint(Tone), Mode=OneWay}">
+                                        <TextBlock Text="{x:Bind Verdict, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{x:Bind local:FirewallPage.ToneText(Tone), Mode=OneWay}" />
+                                    </Border>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -150,7 +155,11 @@
                         <TextBlock Text="Status" Style="{StaticResource FactLabelStyle}" />
                         <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Selected.Status, Mode=OneWay}" TextWrapping="Wrap" />
                         <TextBlock Grid.Row="1" Text="Scan result" Style="{StaticResource FactLabelStyle}" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.Selected.Verdict, Mode=OneWay}" TextWrapping="Wrap" />
+                        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource ChipStyle}" Padding="8,1" HorizontalAlignment="Left"
+                                Background="{x:Bind local:FirewallPage.ToneTint(ViewModel.Selected.Tone), Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.Selected.Verdict, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{x:Bind local:FirewallPage.ToneText(ViewModel.Selected.Tone), Mode=OneWay}" />
+                        </Border>
                         <TextBlock Grid.Row="2" Text="Signed by" Style="{StaticResource FactLabelStyle}" />
                         <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.Selected.Signer, Mode=OneWay}" TextWrapping="Wrap" />
                     </Grid>
@@ -173,7 +182,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:EndpointRow">
                                     <StackPanel Padding="0,4" Spacing="1">
-                                        <TextBlock Text="{x:Bind Host}" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                                        <TextBlock Text="{x:Bind Host}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" IsTextSelectionEnabled="True" />
                                         <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                                             <Run Text="{x:Bind Address}" /><Run Text=" · " /><Run Text="{x:Bind Network}" /><Run Text=" · last seen " /><Run Text="{x:Bind LastSeen}" />
                                         </TextBlock>

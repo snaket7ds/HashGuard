@@ -124,6 +124,26 @@ public static class ActivityText
         return value.StartsWith(@"\??\", StringComparison.Ordinal) ? value[4..] : value;
     }
 
+    /// <summary>
+    /// A path for display in lists: a Microsoft Store app reads "Speedtest (Microsoft Store app)"
+    /// instead of its long WindowsApps package path; anything else as <see cref="FriendlyPath"/>.
+    /// The full path is still shown in details and used to open the folder.
+    /// </summary>
+    public static string ShortPath(string? path)
+    {
+        var value = FriendlyPath(path);
+        if (value.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase))
+        {
+            var name = System.IO.Path.GetFileNameWithoutExtension(value);
+            if (name.Length > 0)
+            {
+                return $"{name} (Microsoft Store app)";
+            }
+        }
+
+        return value;
+    }
+
     /// <summary>"174 clean · 1 unknown · 1 flagged" for a batch of checks (zero counts left out).</summary>
     public static string BatchSummary(int clean, int unknown, int flagged, int errors)
     {

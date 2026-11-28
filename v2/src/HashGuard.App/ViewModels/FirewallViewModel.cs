@@ -217,7 +217,10 @@ public sealed partial class FirewallViewModel : ObservableObject
                 bool Running(NetworkAppView view) => view.Online || runningPaths.Contains(view.Path);
                 // Idle: it ran this session (it was seen) and it's closed now.
                 bool Idle(NetworkAppView view) => view.LastSeenUtc is not null && !Running(view);
+                var self = Environment.ProcessPath;
                 var shown = all.Where(view =>
+                        // HashGuard itself (its own reputation lookups) isn't something to review here.
+                        !FirewallRules.PathsEqual(view.Path, self) &&
                         (anyCategory
                             ? (showIdle && Idle(view)) || (showBlocked && view.Blocked) || (showWhitelisted && view.AllowedByYou)
                             : Running(view))

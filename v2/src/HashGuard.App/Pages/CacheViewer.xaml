@@ -46,7 +46,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="1" VerticalAlignment="Center">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind Path}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            <TextBlock Text="{x:Bind DisplayPath}" ToolTipService.ToolTip="{x:Bind Path}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" IsTextSelectionEnabled="True" />
                             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" IsTextSelectionEnabled="True"
                                        FontFamily="Consolas" Text="{x:Bind Sha256}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
