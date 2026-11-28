@@ -579,8 +579,8 @@
                                 <TextBlock x:Name="BackupStatus" Style="{StaticResource RowHintStyle}" Visibility="Collapsed" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button Content="Back upâ€¦" Click="BackupSettings_Click" />
-                                <Button Content="Importâ€¦" Click="ImportSettings_Click" />
+                                <Button Content="Back up…" Click="BackupSettings_Click" />
+                                <Button Content="Import…" Click="ImportSettings_Click" />
                             </StackPanel>
                         </Grid>
                     </Border>
