@@ -32,7 +32,7 @@ public sealed class AppServices
                 {
                     try
                     {
-                        Network.BlockMalicious(malicious);
+                        Network?.BlockMalicious(malicious); // Set later in this constructor; scans only finish after it.
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
