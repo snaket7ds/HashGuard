@@ -195,6 +195,23 @@ public sealed partial class FirewallPage : Page
         }
     }
 
+    /// <summary>Trust signature / Remove trust for the selected program's publisher.</summary>
+    private async void TrustSignature_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Selected is { CanTrustSignature: true } app && sender is Button button)
+        {
+            button.IsEnabled = false;
+            try
+            {
+                await ViewModel.ToggleTrustedSignerAsync(app);
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+        }
+    }
+
     private void ShowFile_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.Selected is { } app && File.Exists(app.Path))

@@ -21,6 +21,15 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
 
     public string Signer => View.Signer;
 
+    /// <summary>A valid signature: its publisher can be added to (or taken off) the trusted publishers list.</summary>
+    public bool CanTrustSignature => View.Signed;
+
+    public string TrustLabel => View.TrustedPublisher ? "Remove trust" : "Trust signature";
+
+    public string TrustHint => View.TrustedPublisher
+        ? $"Take {View.Signer} off your trusted publishers"
+        : $"Add {View.Signer} to your trusted publishers: its signed files are treated as trusted and never blocked automatically";
+
     public bool Blocked => View.Blocked;
 
     public bool Online => View.Online;
@@ -77,6 +86,9 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(Verdict));
         OnPropertyChanged(nameof(Signer));
+        OnPropertyChanged(nameof(CanTrustSignature));
+        OnPropertyChanged(nameof(TrustLabel));
+        OnPropertyChanged(nameof(TrustHint));
         OnPropertyChanged(nameof(Blocked));
         OnPropertyChanged(nameof(AllowedByYou));
         OnPropertyChanged(nameof(Flagged));
@@ -290,6 +302,29 @@ public sealed partial class FirewallViewModel : ObservableObject
         }
     }
 
+    /// <summary>Adds the program's signer to the trusted publishers list, or takes it off.</summary>
+    public async Task ToggleTrustedSignerAsync(FirewallAppViewModel app)
+    {
+        var signer = app.View.Signer;
+        var services = AppServices.Instance;
+        var trusted = app.View.TrustedPublisher;
+        await Task.Run(() =>
+        {
+            services.UpdateSettings(settings =>
+            {
+                if (trusted)
+                {
+                    settings.TrustedPublishers.RemoveAll(publisher => HashGuardLogic.PublisherEquals(publisher, signer));
+                }
+                else if (!settings.TrustedPublishers.Any(publisher => HashGuardLogic.PublisherEquals(publisher, signer)))
+                {
+                    settings.TrustedPublishers.Add(signer);
+                }
+            });
+            services.Network.ForgetAssessments();
+        });
+        await RefreshAsync();
+    }
     /// <summary>Puts the program on the whitelist (always allowed); returns a message to show, or null.</summary>
     public async Task<string?> WhitelistAsync(string path)
     {

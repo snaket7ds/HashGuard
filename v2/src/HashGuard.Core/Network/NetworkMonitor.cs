@@ -335,6 +335,14 @@ public sealed class NetworkMonitor : IDisposable
         }
     }
 
+    /// <summary>Drops the remembered signature checks, so a changed trusted publishers list applies at once.</summary>
+    public void ForgetAssessments()
+    {
+        lock (gate)
+        {
+            assessments.Clear();
+        }
+    }
     /// <summary>Whether Windows Firewall is on for the active networks (blocks only work when it is).</summary>
     public FirewallProfileState ProfileState() => firewall.ProfileState();
 
