@@ -225,13 +225,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     public async Task BlockAgainAsync(AllowedProgramView program)
     {
         var services = AppServices.Instance;
-        var blocked = await Task.Run(() => services.Network.StopAllowing(program.Path));
+        var outcome = await Task.Run(() => services.Network.StopAllowing(program.Path));
         LoadAllowedPrograms();
-        AllowedStatus = blocked
-            ? $"{program.Name} is blocked from the internet again."
-            : !services.Network.IsElevated
-                ? $"{program.Name} is no longer allowed. HashGuard isn't running as administrator, so it will be blocked once it is."
-                : $"{program.Name} is no longer allowed. It isn't flagged malicious right now, so it wasn't blocked; it will be if a scan finds it malicious.";
+        var name = program.Name;
+        AllowedStatus = outcome switch
+        {
+            AutoBlockOutcome.Blocked => $"{name} is blocked from the internet again.",
+            AutoBlockOutcome.AlreadyBlocked => $"{name} is no longer allowed, and it's already blocked in Windows Firewall.",
+            AutoBlockOutcome.NotAdministrator => $"{name} is no longer allowed. HashGuard isn't running as administrator, so it can't block it yet; it will once it is.",
+            AutoBlockOutcome.AutoBlockOff => $"{name} is no longer allowed. Automatic blocking is off (Firewall tab), so block it on the Firewall page.",
+            AutoBlockOutcome.NotScanned => $"{name} is no longer allowed, but HashGuard has no scan result for it now, so it wasn't blocked. Scan it, or block it on the Firewall page.",
+            AutoBlockOutcome.NotMalicious => $"{name} is no longer allowed. Its latest scan doesn't flag it malicious, so it wasn't blocked; it will be if a scan does.",
+            AutoBlockOutcome.FileMissing => $"{name} is no longer allowed. Its file isn't there any more, so there's nothing to block.",
+            AutoBlockOutcome.Failed => $"{name} is no longer allowed, but Windows Firewall refused the block. See the firewall log, or block it on the Firewall page.",
+            _ => $"{name} is no longer allowed.",
+        };
     }
 
     public string VirusTotalKeyStatus => KeyStatus(VirusTotalEnabled, VirusTotalKey);

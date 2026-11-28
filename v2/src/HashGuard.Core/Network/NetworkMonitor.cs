@@ -37,6 +37,21 @@ public sealed record NetworkAppView(
 }
 
 /// <summary>Windows Firewall as the monitor uses it; replaceable in tests.</summary>
+/// <summary>What an automatic block did, or why it didn't.</summary>
+public enum AutoBlockOutcome
+{
+    Blocked,
+    AlreadyBlocked,
+    AlreadyTried,
+    NotMalicious,
+    NotScanned,
+    FileMissing,
+    Allowed,
+    AutoBlockOff,
+    NotAdministrator,
+    Failed,
+}
+
 public interface IFirewall
 {
     IReadOnlyList<HashGuardFirewallRule> ListRules();
@@ -437,9 +452,9 @@ public sealed class NetworkMonitor : IDisposable
     /// <summary>
     /// Undoes "you allowed this program": forgets every allowed version of it, and blocks it now if
     /// it's still flagged malicious (and auto-block is on and HashGuard runs as administrator).
-    /// Returns true when it was blocked.
+    /// Says what happened, and writes it to the firewall log.
     /// </summary>
-    public bool StopAllowing(string path)
+    public AutoBlockOutcome StopAllowing(string path)
     {
         removeAutoBlockExceptions(HashGuardLogic.AutoBlockExceptionKey(path, ""));
         lock (gate)
@@ -448,38 +463,85 @@ public sealed class NetworkMonitor : IDisposable
         }
 
         var settings = readSettings();
-        if (!settings.AutoBlockMalicious || !IsElevated)
+        var outcome = !settings.AutoBlockMalicious ? AutoBlockOutcome.AutoBlockOff
+            : !IsElevated ? AutoBlockOutcome.NotAdministrator
+            : Decide();
+        if (outcome != AutoBlockOutcome.Blocked)
         {
-            return false;
+            Log($"No longer allowed; not blocked now: {outcome}", path);
         }
 
-        lock (gate)
-        {
-            ReloadBlockedLocked();
-        }
+        return outcome;
 
-        return TryAutoBlock(path, settings);
+        AutoBlockOutcome Decide()
+        {
+            // Clicked right after start-up, the results cache may still be loading: without it
+            // every program looks "not scanned".
+            hashCache.WaitForPendingLoadAsync().GetAwaiter().GetResult();
+            lock (gate)
+            {
+                ReloadBlockedLocked();
+            }
+
+            return TryAutoBlockOutcome(path, settings, hashIfUnknown: true);
+        }
     }
 
     /// <summary>Blocks one program if it's malicious, isn't HashGuard, isn't blocked yet and wasn't allowed by you.</summary>
-    private bool TryAutoBlock(string path, NetworkMonitorSettings settings)
+    private bool TryAutoBlock(string path, NetworkMonitorSettings settings) =>
+        TryAutoBlockOutcome(path, settings, hashIfUnknown: false) == AutoBlockOutcome.Blocked;
+
+    /// <summary>
+    /// The block itself. With <paramref name="hashIfUnknown"/> (a block you asked for), a program
+    /// whose file details changed since the scan is hashed again to find its verdict.
+    /// </summary>
+    private AutoBlockOutcome TryAutoBlockOutcome(string path, NetworkMonitorSettings settings, bool hashIfUnknown)
     {
         lock (gate)
         {
-            if (blockedPaths.Contains(path) || autoBlockAttempted.Contains(path))
+            if (blockedPaths.Any(blocked => FirewallRules.PathsEqual(blocked, path)))
             {
-                return false;
+                return AutoBlockOutcome.AlreadyBlocked;
+            }
+
+            if (autoBlockAttempted.Contains(path))
+            {
+                return AutoBlockOutcome.AlreadyTried;
             }
         }
 
-        if (FirewallRules.PathsEqual(path, ownExecutable) || !File.Exists(path) || VerdictOf(path).Kind != NetworkVerdictKind.Malicious)
+        if (FirewallRules.PathsEqual(path, ownExecutable))
         {
-            return false;
+            return AutoBlockOutcome.NotMalicious;
+        }
+
+        if (!File.Exists(path))
+        {
+            return AutoBlockOutcome.FileMissing;
+        }
+
+        var verdict = VerdictOf(path);
+        if (verdict.Kind == NetworkVerdictKind.NotScanned && hashIfUnknown)
+        {
+            try
+            {
+                var sha = FileHash.Sha256FileAsync(path).GetAwaiter().GetResult();
+                verdict = hashCache.TryGet(sha, out var entry) ? NetworkVerdict.FromCache(entry) : verdict;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Can't read it: stays "not scanned".
+            }
+        }
+
+        if (verdict.Kind != NetworkVerdictKind.Malicious)
+        {
+            return verdict.Kind == NetworkVerdictKind.NotScanned ? AutoBlockOutcome.NotScanned : AutoBlockOutcome.NotMalicious;
         }
 
         if (hashCache.TryGetKnownHash(path, out var sha256) && HashGuardLogic.IsAutoBlockException(settings.AutoBlockExceptions, path, sha256))
         {
-            return false;
+            return AutoBlockOutcome.Allowed;
         }
 
         lock (gate)
@@ -497,12 +559,12 @@ public sealed class NetworkMonitor : IDisposable
 
             Log("Auto-blocked (malicious verdict)", path);
             AutoBlocked?.Invoke(View(path, settings));
-            return true;
+            return AutoBlockOutcome.Blocked;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log($"Auto-block failed: {ex.Message}", path);
-            return false;
+            return AutoBlockOutcome.Failed;
         }
     }
 

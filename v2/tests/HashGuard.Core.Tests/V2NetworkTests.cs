@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using HashGuard.Core;
 
 /// <summary>Tests for v2's network monitor, with a fake firewall and fake connections.</summary>
@@ -148,17 +148,46 @@ internal static class V2NetworkTests
 
             var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
             Equal(0, monitor.BlockMalicious([bad]).Count); // Allowed: left alone.
-            True(monitor.StopAllowing(bad));
+            Equal(AutoBlockOutcome.Blocked, monitor.StopAllowing(bad));
             Equal(0, exceptions.Count);
             True(firewall.Blocked.Contains(bad));
 
             // Not as administrator: the allowance is still forgotten, nothing is blocked yet.
             var later = new List<string> { HashGuardLogic.AutoBlockExceptionKey(bad, sha) };
             var (plain, plainFirewall) = Monitor(dir, () => none, cache: cache, exceptions: later);
-            False(plain.StopAllowing(bad));
+            Equal(AutoBlockOutcome.NotAdministrator, plain.StopAllowing(bad));
             Equal(0, later.Count);
             Equal(0, plainFirewall.BlockCalls);
         })),
+        ("Network: Block again says when it's already blocked, and finds the verdict by hashing", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var copy = Path.Combine(dir, "copy.exe");
+            File.Copy(bad, copy);
+            var sha = FileHash.Sha256FileAsync(bad).GetAwaiter().GetResult();
+            var cache = new HashCache();
+            // Scanned under another path: the copy has no file details in the cache, only the same hash.
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = sha, Status = "detected", Malicious = 2 });
+            var none = new List<(string, TcpConnection)>();
+            var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache);
+
+            Equal(AutoBlockOutcome.Blocked, monitor.StopAllowing(copy));
+            True(firewall.Blocked.Contains(copy));
+            Equal(AutoBlockOutcome.AlreadyBlocked, monitor.StopAllowing(copy));
+            Equal(AutoBlockOutcome.NotScanned, monitor.StopAllowing(Write(dir, "never-scanned.exe")));
+            True(File.ReadAllText(Path.Combine(dir, "actions.log")).Contains("not blocked now: AlreadyBlocked"));
+        })),
+        ("Hash cache: loads arriving together share one load, so the cache is never emptied mid-load", () =>
+        {
+            var cache = new HashCache();
+            var first = cache.EnsureLoadedAsync();
+            var second = cache.EnsureLoadedAsync();
+            True(ReferenceEquals(first, second) || first.IsCompleted);
+            Task.WaitAll(first, second);
+            True(cache.IsLoaded);
+            True(cache.EnsureLoadedAsync().IsCompleted);
+            True(cache.WaitForPendingLoadAsync().IsCompleted);
+        }),
         ("File activity: media is skipped, repeats are ignored, a changed file is checked again", () => WithTemp(dir =>
         {
             var queue = new FileActivityQueue();

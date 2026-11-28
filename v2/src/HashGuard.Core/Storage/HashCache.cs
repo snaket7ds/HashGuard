@@ -115,15 +115,49 @@ public sealed class HashCache
         checkedAtUtc <= clearedAtUtc
         || (forgottenAtUtc.TryGetValue(sha256, out var at) && checkedAtUtc <= at);
     public bool IsLoaded => loaded;
-    /// <summary>Load cache from disk once; keep it warm in memory for the process lifetime.</summary>
-    public async Task EnsureLoadedAsync()
+    private readonly Lock loadGate = new();
+    private Task? pendingLoad;
+
+    /// <summary>
+    /// Load cache from disk once; keep it warm in memory for the process lifetime. Callers that
+    /// arrive while the load is running wait for that same load: a second load would clear the
+    /// cache while the first fills it, and every program would briefly look "not scanned".
+    /// </summary>
+    public Task EnsureLoadedAsync()
     {
-        if (loaded)
+        lock (loadGate)
         {
-            return;
+            if (loaded)
+            {
+                return Task.CompletedTask;
+            }
+
+            return pendingLoad ??= LoadOnceAsync();
         }
 
-        await LoadAsync();
+        async Task LoadOnceAsync()
+        {
+            try
+            {
+                await LoadAsync();
+            }
+            finally
+            {
+                lock (loadGate)
+                {
+                    pendingLoad = null;
+                }
+            }
+        }
+    }
+
+    /// <summary>Waits for a load that's already running, without starting one.</summary>
+    public Task WaitForPendingLoadAsync()
+    {
+        lock (loadGate)
+        {
+            return pendingLoad ?? Task.CompletedTask;
+        }
     }
 
     public async Task LoadAsync()
