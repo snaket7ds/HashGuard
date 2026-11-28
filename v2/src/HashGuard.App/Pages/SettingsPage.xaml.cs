@@ -151,6 +151,118 @@ public sealed partial class SettingsPage : Page
         });
     }
 
+    /// <summary>Copies a key to the clipboard (a PasswordBox doesn't allow copying).</summary>
+    private void CopyKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: PasswordBox box } button && box.Password.Trim() is { Length: > 0 } key)
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(key);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            button.Content = "Copied";
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromSeconds(2);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => button.Content = "Copy";
+            timer.Start();
+        }
+    }
+
+    private void ShowBackupStatus(string text)
+    {
+        BackupStatus.Text = text;
+        BackupStatus.Visibility = Visibility.Visible;
+    }
+
+    private async void BackupSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.MainWindow is not { } window)
+        {
+            return;
+        }
+
+        ViewModel.Save(); // Anything typed a moment ago goes into the backup too.
+        var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(window.AppWindow.Id)
+        {
+            SuggestedFileName = $"HashGuard settings {DateTime.Now:yyyy-MM-dd}",
+        };
+        picker.FileTypeChoices.Add("HashGuard settings backup", [".zip"]);
+        var result = await picker.PickSaveFileAsync();
+        if (result is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var version = HashGuard.App.Services.AppServices.Instance.Version.ToString();
+            await Task.Run(() => HashGuard.Core.SettingsBackup.Create(result.Path, HashGuard.Core.AppPaths.GetConfigDirectory(), version, DateTimeOffset.Now));
+            ShowBackupStatus($"Backed up to {result.Path}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowBackupStatus($"Couldn't save the backup: {ex.Message}");
+        }
+    }
+
+    private async void ImportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.MainWindow is not { } window)
+        {
+            return;
+        }
+
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(window.AppWindow.Id);
+        picker.FileTypeFilter.Add(".zip");
+        var file = await picker.PickSingleFileAsync();
+        if (file is null)
+        {
+            return;
+        }
+
+        var confirm = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Import these settings?",
+            Content = "Your current settings, API keys and ignored files and locations are replaced by the backup's. A copy of the current ones is kept in HashGuard's config folder, in a \"before-import\" folder.",
+            PrimaryButtonText = "Import",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        saveTimer.Stop(); // A pending save of the old values must not overwrite the import.
+        try
+        {
+            var imported = await Task.Run(() => HashGuard.Core.SettingsBackup.Import(file.Path, HashGuard.Core.AppPaths.GetConfigDirectory(), DateTimeOffset.Now));
+            HashGuard.App.Services.AppServices.Instance.ReloadFromDisk();
+            loading = true;
+            ViewModel.Load();
+            VirusTotalKeyBox.Password = ViewModel.VirusTotalKey;
+            MetaDefenderKeyBox.Password = ViewModel.MetaDefenderKey;
+            loading = false;
+            App.MainWindow?.ApplyTheme(HashGuard.App.ViewModels.SettingsViewModel.ThemeOf(HashGuard.App.Services.AppServices.Instance.Settings));
+            ShowBackupStatus($"Imported the backup from {imported.BackedUpAt.LocalDateTime:g}: {imported.IgnoredFiles} ignored files, {imported.IgnoredLocations} ignored locations."
+                + (imported.KeysReadable ? "" : " Its API keys were saved on another PC or Windows account, so paste them again above."));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            ShowBackupStatus($"Nothing was imported: {ex.Message}");
+        }
+    }
+
+    /// <summary>Shows or hides a saved key. The box's own eye only appears for typed text.</summary>
+    private void ShowKey_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { Tag: PasswordBox box } show)
+        {
+            box.PasswordRevealMode = show.IsChecked == true ? PasswordRevealMode.Visible : PasswordRevealMode.Peek;
+        }
+    }
+
     private void VirusTotalKey_Changed(object sender, RoutedEventArgs e)
     {
         ViewModel.VirusTotalKey = VirusTotalKeyBox.Password;

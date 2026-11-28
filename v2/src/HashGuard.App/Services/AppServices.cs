@@ -95,6 +95,21 @@ public sealed class AppServices
     /// <summary>A newer release found by the last check, or null.</summary>
     public UpdateOffer? AvailableUpdate { get; private set; }
 
+    /// <summary>Re-reads settings, keys and the ignore lists from disk (after an import).</summary>
+    public void ReloadFromDisk()
+    {
+        var loaded = SettingsStore.Load();
+        var loadedKeys = SettingsStore.ReadKeys(loaded);
+        lock (gate)
+        {
+            settings = loaded;
+            keys = loadedKeys;
+        }
+
+        IgnoreList.Load();
+        NotifyFindingsChanged();
+    }
+
     /// <summary>Drops the last offer (the channel changed, so it may no longer apply).</summary>
     public void ForgetUpdate() => AvailableUpdate = null;
 

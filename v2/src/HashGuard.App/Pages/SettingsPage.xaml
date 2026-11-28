@@ -47,8 +47,20 @@
                                       AutomationProperties.Name="VirusTotal" />
                     </Grid>
                     <StackPanel Spacing="4">
-                        <PasswordBox x:Name="VirusTotalKeyBox" Header="API key" PlaceholderText="Paste your VirusTotal API key" MaxWidth="520" HorizontalAlignment="Left" Width="520"
-                                     PasswordRevealMode="Peek" PasswordChanged="VirusTotalKey_Changed" />
+                        <Grid ColumnSpacing="12" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox x:Name="VirusTotalKeyBox" Header="API key" PlaceholderText="Paste your VirusTotal API key" Width="520"
+                                         PasswordRevealMode="Peek" PasswordChanged="VirusTotalKey_Changed" />
+                            <!-- Windows hides the eye for a key the app filled in itself, so a saved key needs this to be seen. -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                                <CheckBox Content="Show" MinWidth="0" Tag="{x:Bind VirusTotalKeyBox}"
+                                          Checked="ShowKey_Changed" Unchecked="ShowKey_Changed" AutomationProperties.Name="Show VirusTotal API key" />
+                                <Button Content="Copy" Tag="{x:Bind VirusTotalKeyBox}" Click="CopyKey_Click" AutomationProperties.Name="Copy VirusTotal API key" />
+                            </StackPanel>
+                        </Grid>
                         <TextBlock Text="{x:Bind ViewModel.VirusTotalKeyStatus, Mode=OneWay}" Style="{StaticResource RowHintStyle}" />
                     </StackPanel>
                 </StackPanel>
@@ -69,8 +81,19 @@
                                       AutomationProperties.Name="MetaDefender Cloud" />
                     </Grid>
                     <StackPanel Spacing="4">
-                        <PasswordBox x:Name="MetaDefenderKeyBox" Header="API key" PlaceholderText="Paste your MetaDefender API key" HorizontalAlignment="Left" Width="520"
-                                     PasswordRevealMode="Peek" PasswordChanged="MetaDefenderKey_Changed" />
+                        <Grid ColumnSpacing="12" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox x:Name="MetaDefenderKeyBox" Header="API key" PlaceholderText="Paste your MetaDefender API key" Width="520"
+                                         PasswordRevealMode="Peek" PasswordChanged="MetaDefenderKey_Changed" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                                <CheckBox Content="Show" MinWidth="0" Tag="{x:Bind MetaDefenderKeyBox}"
+                                          Checked="ShowKey_Changed" Unchecked="ShowKey_Changed" AutomationProperties.Name="Show MetaDefender API key" />
+                                <Button Content="Copy" Tag="{x:Bind MetaDefenderKeyBox}" Click="CopyKey_Click" AutomationProperties.Name="Copy MetaDefender API key" />
+                            </StackPanel>
+                        </Grid>
                         <TextBlock Text="{x:Bind ViewModel.MetaDefenderKeyStatus, Mode=OneWay}" Style="{StaticResource RowHintStyle}" />
                     </StackPanel>
                 </StackPanel>
@@ -464,6 +487,27 @@
                         </ComboBox>
                     </Grid>
                 </StackPanel>
+            </Border>
+
+            <!-- Backup -->
+            <TextBlock Text="Backup" Style="{StaticResource SectionHeaderStyle}" AutomationProperties.HeadingLevel="Level2" />
+            <Border Style="{StaticResource RowStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Back up or import settings" Style="{StaticResource RowTitleStyle}" />
+                        <TextBlock Text="Saves your settings, API keys and ignored files and locations to one file. The keys in it only work for your Windows account; to move them to another PC, use Copy above and paste them there."
+                                   Style="{StaticResource RowHintStyle}" />
+                        <TextBlock x:Name="BackupStatus" Style="{StaticResource RowHintStyle}" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Content="Back up…" Click="BackupSettings_Click" />
+                        <Button Content="Import…" Click="ImportSettings_Click" />
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <!-- Appearance -->

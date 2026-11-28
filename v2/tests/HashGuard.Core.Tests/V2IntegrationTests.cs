@@ -137,6 +137,69 @@ internal static class V2IntegrationTests
             True(installed.IsRunningInstalled);
             installed.Install(new InstallOptions(false));
         })),
+        ("Backup: settings, keys and ignore lists round-trip; the old files are kept", () => WithTemp(dir =>
+        {
+            var config = Path.Combine(dir, "config");
+            var store = new SettingsStore(Path.Combine(config, "settings.json"));
+            store.Save(new AppSettings { DelaySeconds = 30, ScheduledScanHour = 6 }, new ApiKeys("vt-key", "md-key"));
+            var ignore = new IgnoreList(Path.Combine(config, "ignored-hashes.json"), Path.Combine(config, "ignored-paths.json"));
+            ignore.AddHash(new string('a', 64));
+            ignore.AddPath(@"C:\Tools\thing.exe");
+            var zip = Path.Combine(dir, "backup.zip");
+            SettingsBackup.Create(zip, config, "2.0.0-beta.2", DateTimeOffset.Now);
+
+            // Change everything, then import.
+            store.Save(new AppSettings { DelaySeconds = 99 }, ApiKeys.None);
+            ignore.RemoveHash(new string('a', 64));
+            ignore.RemovePath(@"C:\Tools\thing.exe");
+            var result = SettingsBackup.Import(zip, config, DateTimeOffset.Now);
+
+            var restored = store.Load();
+            Equal(30, restored.DelaySeconds);
+            Equal(6, restored.ScheduledScanHour);
+            Equal("vt-key", SettingsStore.ReadKeys(restored).VirusTotal);
+            Equal("md-key", SettingsStore.ReadKeys(restored).MetaDefender);
+            True(result.KeysReadable);
+            Equal(1, result.IgnoredFiles);
+            Equal(1, result.IgnoredLocations);
+            ignore.Load();
+            True(ignore.Hashes.Contains(new string('a', 64)));
+            True(ignore.Paths.Contains(@"C:\Tools\thing.exe"));
+            Equal(99, new SettingsStore(Path.Combine(result.PreviousSettingsFolder, "settings.json")).Load().DelaySeconds);
+        })),
+        ("Backup: a file that isn't a backup, or is damaged, changes nothing", () => WithTemp(dir =>
+        {
+            var config = Path.Combine(dir, "config");
+            Directory.CreateDirectory(config);
+            File.WriteAllText(Path.Combine(config, "settings.json"), """{"DelaySeconds": 42}""");
+
+            var notBackup = Path.Combine(dir, "photos.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(notBackup, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(zip.CreateEntry("settings.json").Open());
+                writer.Write("{}");
+            }
+
+            Throws<InvalidDataException>(() => SettingsBackup.Import(notBackup, config, DateTimeOffset.Now));
+
+            var damaged = Path.Combine(dir, "damaged.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(damaged, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(zip.CreateEntry(SettingsBackup.ManifestName).Open()))
+                {
+                    writer.Write("""{"Format":1,"Version":"2.0.0","CreatedAt":"2026-11-27T00:00:00+00:00"}""");
+                }
+
+                using (var writer = new StreamWriter(zip.CreateEntry("settings.json").Open()))
+                {
+                    writer.Write("{ not json");
+                }
+            }
+
+            Throws<InvalidDataException>(() => SettingsBackup.Import(damaged, config, DateTimeOffset.Now));
+            Equal("""{"DelaySeconds": 42}""", File.ReadAllText(Path.Combine(config, "settings.json")));
+            Equal(0, Directory.GetDirectories(config).Length);
+        })),
         ("Installer: a new install turns on start at sign-in, the Explorer menu and the daily scan", () => WithTemp(dir =>
         {
             var source = Write(dir, "portable", "HashGuard.exe");
