@@ -158,7 +158,9 @@ public sealed partial class FirewallViewModel : ObservableObject
             {
                 var all = AppServices.Instance.Network.Snapshot();
                 var shown = all.Where(view =>
-                        (showIdle || view.Online || view.Blocked)
+                        // Idle = not connected and not open. A blocked program can't connect, so it
+                        // counts as active while it's running and as idle once it's closed.
+                        (showIdle || view.Online || (view.Blocked && ProcessCollector.FindRunning(view.Path).Count > 0))
                         && !(hideTrusted && view.TrustedPublisher && !view.Blocked && view.Verdict.Kind is not (NetworkVerdictKind.Malicious or NetworkVerdictKind.Suspicious))
                         && (search.Length == 0
                             || view.Path.Contains(search, StringComparison.OrdinalIgnoreCase)
