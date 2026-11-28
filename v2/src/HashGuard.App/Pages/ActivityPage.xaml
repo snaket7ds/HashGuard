@@ -46,7 +46,7 @@
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         <Button Content="{x:Bind FoldText, Mode=OneWay}" Tag="{x:Bind Self}" Click="Fold_Click" Visibility="{x:Bind CanFold}" />
                         <Button Content="Ignore" Tag="{x:Bind Self}" Click="Ignore_Click" Visibility="{x:Bind CanIgnore}"
-                                ToolTipService.ToolTip="Stop flagging this exact file; a flagged program is also allowed online" />
+                                ToolTipService.ToolTip="{x:Bind IgnoreHint}" />
                         <ToggleButton Content="Details" IsChecked="{x:Bind IsExpanded, Mode=TwoWay}" Visibility="{x:Bind HasDetails}" />
                     </StackPanel>
 

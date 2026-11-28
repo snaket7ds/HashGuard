@@ -49,6 +49,8 @@ public sealed partial class ActivityItemViewModel(ActivityEntry entry, int folde
     /// <summary>Flagged malicious: ignoring it also whitelists it in the firewall.</summary>
     public bool IsFlaggedMalicious => Entry.Row is { Malicious: > 0 };
 
+    public string IgnoreHint => IsFlaggedMalicious ? "Stop flagging this file and allow it online" : "Stop flagging this file";
+
     public bool CanShowInFolder => !string.IsNullOrWhiteSpace(Entry.Path) && File.Exists(ActivityText.FriendlyPath(Entry.Path));
 
     public string Glyph => Entry.Summary ? "" : Kind switch
