@@ -239,6 +239,25 @@ internal static class V2NetworkTests
             True(listed.AllowedByYou);
             False(listed.Online);
         })),
+        ("Hash cache: the viewer lists results newest first; Delete forgets one, Delete all forgets every one", () =>
+        {
+            var cache = new HashCache();
+            cache.Set(new ScanResult(@"C:\Apps\old.exe", "old.exe", "1") { Sha256 = new string('1', 64), Status = "clean", Undetected = 70 });
+            cache.Set(new ScanResult(@"C:\Apps\new.exe", "new.exe", "2") { Sha256 = new string('2', 64), Status = "detected", Malicious = 3 });
+            True(cache.TryGet(new string('1', 64), out var older));
+            older.CheckedAtUtc = DateTimeOffset.UtcNow.AddDays(-2);
+            var listed = cache.Snapshot();
+            Equal(2, listed.Count);
+            Equal(new string('2', 64), listed[0].Sha256);
+            Equal(@"C:\Apps\new.exe", listed[0].Path);
+
+            True(cache.Remove(new string('2', 64)));
+            Equal(new string('1', 64), cache.Snapshot().Single().Sha256);
+            False(cache.TryGetKnownHash(@"C:\Apps\new.exe", out _));
+
+            cache.Clear();
+            Equal(0, cache.Snapshot().Count);
+        }),
         ("Hash cache: loads arriving together share one load, so the cache is never emptied mid-load", () =>
         {
             var cache = new HashCache();

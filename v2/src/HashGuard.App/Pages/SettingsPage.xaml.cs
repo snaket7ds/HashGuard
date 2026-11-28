@@ -153,6 +153,20 @@ public sealed partial class SettingsPage : Page
 
     public static Visibility VisibleWhenNone(int count) => count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>The cache viewer: every cached result, with search, Delete and Delete all.</summary>
+    private async void ViewCache_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Cached results",
+            Content = new CacheViewer(),
+            CloseButtonText = "Close",
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 800.0;
+        await dialog.ShowAsync();
+    }
+
     private async void BlockAgain_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: HashGuard.App.ViewModels.AllowedProgramView program } button)

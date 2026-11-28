@@ -245,6 +245,8 @@
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.HashCacheEnabled, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="0"
                                               AutomationProperties.Name="Remember results" />
                             </Grid>
+                            <Button Content="View cached results…" Click="ViewCache_Click" HorizontalAlignment="Left"
+                                    ToolTipService.ToolTip="See, search and delete the results HashGuard remembers" />
 
                             <Border Style="{StaticResource SubDividerStyle}" />
                             <Grid ColumnSpacing="16">
