@@ -24,6 +24,23 @@ public sealed class AppServices
         Scans = new ScanService(HashCache, CaptureConfiguration);
         Scans.Completed += outcome =>
         {
+            // A program found malicious loses internet access straight away, until you decide.
+            var malicious = outcome.Results.Where(r => r.IsAlert && r.Malicious > 0).Select(r => r.Path).ToList();
+            if (malicious.Count > 0)
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        Network.BlockMalicious(malicious);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        App.WriteCrashLog(ex);
+                    }
+                });
+            }
+
             if (outcome.Kind is ScanKind.ChangedApps or ScanKind.FileActivity)
             {
                 // Background checks add to the list from the last scan instead of replacing it.

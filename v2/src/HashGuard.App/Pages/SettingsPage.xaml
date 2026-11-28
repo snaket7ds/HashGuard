@@ -322,13 +322,13 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Block programs flagged as malicious automatically" Style="{StaticResource RowTitleStyle}" />
-                                <TextBlock Text="As soon as a program a scan flagged as malicious connects, HashGuard blocks it in Windows Firewall. A program you unblock stays allowed until the file changes. Needs HashGuard to run as administrator."
+                                <TextBlock Text="As soon as a scan finds a program malicious, HashGuard blocks its internet access in Windows Firewall, online or not. It stays blocked until you decide: quarantine it, ignore it, or unblock it on the Firewall page. A program you allow stays allowed until the file changes. Needs HashGuard to run as administrator."
                                            Style="{StaticResource RowHintStyle}" />
                                 <TextBlock Text="Paused: this copy isn't running as administrator. Turn on Run as administrator under General." Style="{StaticResource RowHintStyle}" Foreground="{ThemeResource AttentionTextBrush}"
                                            Visibility="{x:Bind local:SettingsPage.VisibleWhenNot(ViewModel.IsElevated)}" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AutoBlockMalicious, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="0"
-                                          IsEnabled="{x:Bind ViewModel.NetworkMonitorEnabled, Mode=OneWay}" AutomationProperties.Name="Block programs flagged as malicious automatically" />
+                                          AutomationProperties.Name="Block programs flagged as malicious automatically" />
                         </Grid>
                     </Border>
                 </StackPanel>

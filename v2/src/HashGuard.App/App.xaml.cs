@@ -99,7 +99,7 @@ public partial class App : Application
         network.NewAppsOnline += apps => window.DispatcherQueue.TryEnqueue(() => NotifyNewApps(apps));
         network.AutoBlocked += app => window.DispatcherQueue.TryEnqueue(() => Notify(
             "HashGuard blocked a program",
-            $"{app.Name} was blocked in Windows Firewall because security vendors flag it as malicious. Open Firewall to unblock it.",
+            $"{app.Name} can no longer reach the internet: security vendors flag it as malicious. It stays blocked until you decide. Open HashGuard to quarantine it, or unblock it on the Firewall page.",
             urgent: true));
         network.Start();
 

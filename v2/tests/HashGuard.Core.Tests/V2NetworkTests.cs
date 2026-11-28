@@ -91,6 +91,51 @@ internal static class V2NetworkTests
             monitor.Poll();
             Equal(0, firewall.BlockCalls);
         })),
+        ("Network: a program a scan finds malicious is blocked straight away, even offline", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var clean = Write(dir, "clean.exe");
+            var cache = new HashCache();
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = new string('c', 64), Status = "malicious", Malicious = 5 });
+            var none = new List<(string, TcpConnection)>();
+            var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache);
+            var autoBlocked = new List<string>();
+            monitor.AutoBlocked += view => autoBlocked.Add(view.Name);
+
+            var blocked = monitor.BlockMalicious([bad, clean, bad]);
+            Equal(bad, blocked.Single());
+            True(firewall.Blocked.Contains(bad));
+            False(firewall.Blocked.Contains(clean));
+            Equal("bad.exe", autoBlocked.Single());
+            Equal(0, monitor.BlockMalicious([bad]).Count); // Already blocked: once only.
+            Equal(1, firewall.BlockCalls);
+
+            // Not as administrator: nothing can be blocked, and nothing is attempted.
+            var (plain, plainFirewall) = Monitor(dir, () => none, cache: cache);
+            Equal(0, plain.BlockMalicious([bad]).Count);
+            Equal(0, plainFirewall.BlockCalls);
+        })),
+        ("Network: ignoring a blocked program lifts the block and keeps it allowed", () => WithTemp(dir =>
+        {
+            var bad = Write(dir, "bad.exe");
+            var sha = new string('d', 64);
+            var cache = new HashCache();
+            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = sha, Status = "malicious", Malicious = 5 });
+            var none = new List<(string, TcpConnection)>();
+            var exceptions = new List<string>();
+            var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+            monitor.BlockMalicious([bad]);
+            True(firewall.Blocked.Contains(bad));
+
+            Equal<string?>(null, monitor.AllowIgnored(bad));
+            False(firewall.Blocked.Contains(bad));
+            True(HashGuardLogic.IsAutoBlockException(exceptions, bad, sha));
+
+            // A later scan finding it again doesn't block it: you decided.
+            var (again, againFirewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+            Equal(0, again.BlockMalicious([bad]).Count);
+            Equal(0, againFirewall.BlockCalls);
+        })),
         ("File activity: media is skipped, repeats are ignored, a changed file is checked again", () => WithTemp(dir =>
         {
             var queue = new FileActivityQueue();

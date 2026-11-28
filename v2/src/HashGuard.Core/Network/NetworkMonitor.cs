@@ -378,36 +378,104 @@ public sealed class NetworkMonitor : IDisposable
 
         foreach (var path in candidates)
         {
-            if (FirewallRules.PathsEqual(path, ownExecutable) || !File.Exists(path) || VerdictOf(path).Kind != NetworkVerdictKind.Malicious)
-            {
-                continue;
-            }
+            TryAutoBlock(path, settings);
+        }
+    }
 
-            if (hashCache.TryGetKnownHash(path, out var sha256) && HashGuardLogic.IsAutoBlockException(settings.AutoBlockExceptions, path, sha256))
-            {
-                continue;
-            }
+    /// <summary>
+    /// Right after a scan: blocks the internet access of every program in <paramref name="paths"/>
+    /// that the scan found malicious, whether it's online or not and whether network watching is
+    /// on or not. It stays blocked until you decide: unblock it on the Firewall page, ignore it,
+    /// or quarantine it. Returns the programs it blocked.
+    /// </summary>
+    public IReadOnlyList<string> BlockMalicious(IEnumerable<string> paths)
+    {
+        var settings = readSettings();
+        if (!settings.AutoBlockMalicious || !IsElevated)
+        {
+            return [];
+        }
 
+        lock (gate)
+        {
+            ReloadBlockedLocked();
+        }
+
+        return [.. paths.Distinct(StringComparer.OrdinalIgnoreCase).Where(path => TryAutoBlock(path, settings))];
+    }
+
+    /// <summary>
+    /// You ignored this program after a scan: that's your decision, so HashGuard unblocks it if it
+    /// blocked it, and auto-block leaves this exact file alone. Returns a message when it stays
+    /// blocked because removing a rule needs administrator rights, otherwise null.
+    /// </summary>
+    public string? AllowIgnored(string path)
+    {
+        bool blocked;
+        lock (gate)
+        {
+            blocked = blockedPaths.Contains(path) || blockedPaths.Any(b => FirewallRules.PathsEqual(b, path));
+            autoBlockAttempted.Add(path);
+        }
+
+        if (!blocked)
+        {
+            RememberAllowed(path);
+            return null;
+        }
+
+        if (!IsElevated)
+        {
+            RememberAllowed(path);
+            return $"{NetworkActivityTracker.DisplayName(path)} is still blocked in Windows Firewall. Run HashGuard as administrator, then unblock it on the Firewall page.";
+        }
+
+        Unblock(path);
+        return null;
+    }
+
+    /// <summary>Blocks one program if it's malicious, isn't HashGuard, isn't blocked yet and wasn't allowed by you.</summary>
+    private bool TryAutoBlock(string path, NetworkMonitorSettings settings)
+    {
+        lock (gate)
+        {
+            if (blockedPaths.Contains(path) || autoBlockAttempted.Contains(path))
+            {
+                return false;
+            }
+        }
+
+        if (FirewallRules.PathsEqual(path, ownExecutable) || !File.Exists(path) || VerdictOf(path).Kind != NetworkVerdictKind.Malicious)
+        {
+            return false;
+        }
+
+        if (hashCache.TryGetKnownHash(path, out var sha256) && HashGuardLogic.IsAutoBlockException(settings.AutoBlockExceptions, path, sha256))
+        {
+            return false;
+        }
+
+        lock (gate)
+        {
+            autoBlockAttempted.Add(path);
+        }
+
+        try
+        {
+            firewall.Block(path, alsoInbound: false);
             lock (gate)
             {
-                autoBlockAttempted.Add(path);
+                blockedPaths.Add(FirewallRules.NormalizePath(path));
             }
 
-            try
-            {
-                firewall.Block(path, alsoInbound: false);
-                lock (gate)
-                {
-                    blockedPaths.Add(FirewallRules.NormalizePath(path));
-                }
-
-                Log("Auto-blocked (malicious verdict)", path);
-                AutoBlocked?.Invoke(View(path, settings));
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                Log($"Auto-block failed: {ex.Message}", path);
-            }
+            Log("Auto-blocked (malicious verdict)", path);
+            AutoBlocked?.Invoke(View(path, settings));
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log($"Auto-block failed: {ex.Message}", path);
+            return false;
         }
     }
 
