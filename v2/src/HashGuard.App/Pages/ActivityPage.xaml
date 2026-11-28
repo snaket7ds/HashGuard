@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="HashGuard.App.Pages.ActivityPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -46,7 +46,7 @@
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         <Button Content="{x:Bind FoldText, Mode=OneWay}" Tag="{x:Bind Self}" Click="Fold_Click" Visibility="{x:Bind CanFold}" />
                         <Button Content="Ignore" Tag="{x:Bind Self}" Click="Ignore_Click" Visibility="{x:Bind CanIgnore}"
-                                ToolTipService.ToolTip="{x:Bind IgnoreHint}" />
+                                ToolTipService.ToolTip="Stop flagging this file" />
                         <ToggleButton Content="Details" IsChecked="{x:Bind IsExpanded, Mode=TwoWay}" Visibility="{x:Bind HasDetails}" />
                     </StackPanel>
 

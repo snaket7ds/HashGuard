@@ -1,4 +1,4 @@
-using HashGuard.Core;
+﻿using HashGuard.Core;
 
 namespace HashGuard.App.Services;
 
@@ -25,7 +25,8 @@ public sealed class AppServices
         Scans.Completed += outcome =>
         {
             // A program found malicious loses internet access straight away, until you decide.
-            var malicious = outcome.Results.Where(r => r.IsAlert && r.Malicious > 0).Select(r => r.Path).ToList();
+            // Ignored or not: ignoring only stops the flag. Only the firewall whitelist allows it online.
+            var malicious = outcome.Results.Where(r => r.Malicious > 0).Select(r => r.Path).ToList();
             if (malicious.Count > 0)
             {
                 _ = Task.Run(() =>

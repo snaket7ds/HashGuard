@@ -119,27 +119,6 @@ internal static class V2NetworkTests
             Equal(0, plain.BlockMalicious([bad]).Count);
             Equal(0, plainFirewall.BlockCalls);
         })),
-        ("Network: ignoring a blocked program lifts the block and keeps it allowed", () => WithTemp(dir =>
-        {
-            var bad = Write(dir, "bad.exe");
-            var sha = new string('d', 64);
-            var cache = new HashCache();
-            cache.Set(new ScanResult(bad, "bad.exe", "7") { Sha256 = sha, Status = "malicious", Malicious = 5 });
-            var none = new List<(string, TcpConnection)>();
-            var exceptions = new List<string>();
-            var (monitor, firewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
-            monitor.BlockMalicious([bad]);
-            True(firewall.Blocked.Contains(bad));
-
-            Equal<string?>(null, monitor.AllowIgnored(bad));
-            False(firewall.Blocked.Contains(bad));
-            True(HashGuardLogic.IsAutoBlockException(exceptions, bad, sha));
-
-            // A later scan finding it again doesn't block it: you decided.
-            var (again, againFirewall) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
-            Equal(0, again.BlockMalicious([bad]).Count);
-            Equal(0, againFirewall.BlockCalls);
-        })),
         ("Network: Block again forgets that you allowed a program and blocks it", () => WithTemp(dir =>
         {
             var bad = Write(dir, "bad.exe");

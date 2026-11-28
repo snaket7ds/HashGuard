@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HashGuard.App.Services;
 using HashGuard.Core;
@@ -198,23 +198,6 @@ public sealed partial class ScanViewModel : ObservableObject
         Findings.Remove(finding);
         UpdateCounts();
         services.NotifyFindingsChanged();
-
-        // Ignoring is your decision about this program, so a block HashGuard put on it is lifted.
-        var path = finding.Result.Path;
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                if (services.Network.AllowIgnored(path) is { } stillBlocked)
-                {
-                    App.MainWindow?.DispatcherQueue.TryEnqueue(() => SummaryText = stillBlocked);
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                App.WriteCrashLog(ex);
-            }
-        });
     }
 
     /// <summary>How many processes are running this finding's file right now.</summary>

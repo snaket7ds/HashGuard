@@ -1,4 +1,4 @@
-using HashGuard.App.Services;
+﻿using HashGuard.App.Services;
 using HashGuard.App.ViewModels;
 using HashGuard.Core;
 using Microsoft.UI.Dispatching;
@@ -87,36 +87,14 @@ public sealed partial class ActivityPage : Page
     }
 
     /// <summary>
-    /// Ignores a check that needs you: this exact file (by hash) is no longer flagged. A program
-    /// flagged malicious is also whitelisted in the firewall, so it's asked first.
+    /// Ignores a check that needs you: this exact file (by hash) is no longer flagged. It doesn't
+    /// touch the firewall: a program flagged malicious stays blocked unless you whitelist it there.
     /// </summary>
     private async void Ignore_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not ActivityItemViewModel { Entry.Row: { } row } item)
+        if ((sender as FrameworkElement)?.Tag is not ActivityItemViewModel { Entry.Row: { } row })
         {
             return;
-        }
-
-        var name = ActivityText.DisplayName(row.ProcessNames, row.Path);
-        if (item.IsFlaggedMalicious)
-        {
-            var confirm = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = $"Ignore {name}?",
-                Content = new TextBlock
-                {
-                    Text = $"Security vendors flag it as malicious ({row.Malicious}). Ignoring it stops HashGuard flagging this exact file, and whitelists it, so it's allowed online. A changed file is checked again.",
-                    TextWrapping = TextWrapping.WrapWholeWords,
-                },
-                PrimaryButtonText = "Ignore and allow",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await confirm.ShowAsync() != ContentDialogResult.Primary)
-            {
-                return;
-            }
         }
 
         if (sender is Button button)
@@ -126,24 +104,8 @@ public sealed partial class ActivityPage : Page
 
         var services = AppServices.Instance;
         services.IgnoreList.AddHash(row.Sha256);
-        var stillBlocked = await Task.Run(() =>
-        {
-            try
-            {
-                return File.Exists(row.Path) ? services.Network.AllowIgnored(row.Path) : null;
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                App.WriteCrashLog(ex);
-                return null;
-            }
-        });
         services.NotifyFindingsChanged();
         await ViewModel.LoadAsync();
-        if (stillBlocked is not null)
-        {
-            await new ContentDialog { XamlRoot = XamlRoot, Title = $"{name} is ignored", Content = stillBlocked, CloseButtonText = "OK" }.ShowAsync();
-        }
     }
 
     private void ShowInFolder_Click(object sender, RoutedEventArgs e)

@@ -533,36 +533,6 @@ public sealed class NetworkMonitor : IDisposable
     }
 
     /// <summary>
-    /// You ignored this program after a scan: that's your decision, so HashGuard unblocks it if it
-    /// blocked it, and auto-block leaves this exact file alone. Returns a message when it stays
-    /// blocked because removing a rule needs administrator rights, otherwise null.
-    /// </summary>
-    public string? AllowIgnored(string path)
-    {
-        bool blocked;
-        lock (gate)
-        {
-            blocked = blockedPaths.Contains(path) || blockedPaths.Any(b => FirewallRules.PathsEqual(b, path));
-            autoBlockAttempted.Add(path);
-        }
-
-        if (!blocked)
-        {
-            RememberAllowed(path);
-            return null;
-        }
-
-        if (!IsElevated)
-        {
-            RememberAllowed(path);
-            return $"{NetworkActivityTracker.DisplayName(path)} is still blocked in Windows Firewall. Run HashGuard as administrator, then unblock it on the Firewall page.";
-        }
-
-        Unblock(path, remember: true); // Ignoring it is your whitelist.
-        return null;
-    }
-
-    /// <summary>
     /// Undoes "you allowed this program": forgets every allowed version of it, and blocks it now if
     /// it's still flagged malicious (and auto-block is on and HashGuard runs as administrator).
     /// Says what happened, and writes it to the firewall log.
