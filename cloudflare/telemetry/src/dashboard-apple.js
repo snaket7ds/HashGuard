@@ -176,6 +176,12 @@ export function renderAppleDashboard() {
       background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; margin-left: 8px;
       vertical-align: 1px;
     }
+    .version-latest.version-beta::after, .version-beta-tag {
+      font-size: 11px; font-weight: 600; color: var(--info);
+      background: color-mix(in srgb, var(--info) 14%, transparent); padding: 2px 8px; border-radius: 999px;
+      vertical-align: 1px;
+    }
+    .version-latest.version-beta::after { content: "latest beta"; margin-left: 8px; }
 
     .status-pill {
       display: inline-block; padding: 2px 9px; border-radius: 999px;
@@ -410,6 +416,7 @@ export function renderAppleDashboard() {
 
   <script>
     const token = new URLSearchParams(location.search).get("token") || "";
+    let latestStable = null, latestBeta = null;
     const errorEl = document.getElementById("error");
 
     function load() {
@@ -441,13 +448,17 @@ export function renderAppleDashboard() {
       document.getElementById("launches30").textContent = formatNumber(launches.thirtyDays || 0);
 
       const versions = (data.versions || []).filter(v => isRealVersion(v.app_version));
-      const latestVersion = versions.length ? versions.map(v => v.app_version).sort(semverCompare).pop() : null;
-      renderRows("versions", versions, row => {
-        const label = row.app_version === latestVersion
-          ? '<span class="version-latest">' + escapeHtml(row.app_version) + '</span>'
-          : escapeHtml(row.app_version);
-        return [label, formatNumber(row.installs), shareBar(versions, row.installs)];
-      }, "No active installs in the last 30 days");
+      versions.sort((a, b) => semverCompare(b.app_version, a.app_version));
+      const stable = versions.map(v => v.app_version).filter(v => !isPrerelease(v));
+      const betas = versions.map(v => v.app_version).filter(isPrerelease);
+      latestStable = stable.length ? stable[0] : null;
+      // A beta is only "latest" while it's ahead of every full release.
+      latestBeta = betas.length && (!latestStable || semverCompare(betas[0], latestStable) > 0) ? betas[0] : null;
+      renderRows("versions", versions, row => [
+        versionLabel(row.app_version, latestStable, latestBeta),
+        formatNumber(row.installs),
+        shareBar(versions, row.installs)
+      ], "No active installs in the last 7 days");
 
       renderRows("osVersions", data.osVersions || [], row => [
         escapeHtml(shortOs(row.os_version)),
@@ -468,7 +479,7 @@ export function renderAppleDashboard() {
       renderRows("installs", installs, row => [
         '<span class="mono">' + escapeHtml(row.install_short) + '&hellip;</span>',
         statusPill(row.status),
-        escapeHtml(row.app_version || "-"),
+        versionLabel(row.app_version, latestStable, latestBeta),
         escapeHtml(shortOs(row.os_version || "-")),
         formatTime(row.last_seen) + (row.age_minutes != null ? ' <span style="color:var(--label-2);font-size:12px">(' + formatAge(row.age_minutes) + ')</span>' : ''),
         formatNumber(row.starts || 0),
@@ -578,13 +589,44 @@ export function renderAppleDashboard() {
         .replace(/\\.0$/, "");
     }
 
+    // Semantic-version order: 2.0.0-beta.1 < 2.0.0-beta.2 < 2.0.0 < 2.0.1. Build metadata (+...) is ignored.
+    function splitVersion(v) {
+      const text = String(v || "").split("+")[0];
+      const dash = text.indexOf("-");
+      const core = (dash < 0 ? text : text.slice(0, dash)).split(".").map(n => parseInt(n, 10) || 0);
+      const pre = dash < 0 ? [] : text.slice(dash + 1).split(".");
+      return { core, pre };
+    }
+
     function semverCompare(a, b) {
-      const pa = String(a).split(".").map(n => parseInt(n, 10) || 0);
-      const pb = String(b).split(".").map(n => parseInt(n, 10) || 0);
-      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+      const va = splitVersion(a), vb = splitVersion(b);
+      for (let i = 0; i < Math.max(va.core.length, vb.core.length); i++) {
+        const d = (va.core[i] || 0) - (vb.core[i] || 0);
+        if (d !== 0) return d;
+      }
+      if (!va.pre.length || !vb.pre.length) return vb.pre.length - va.pre.length; // a release outranks its pre-releases
+      for (let i = 0; i < Math.max(va.pre.length, vb.pre.length); i++) {
+        if (i >= va.pre.length) return -1;
+        if (i >= vb.pre.length) return 1;
+        const x = va.pre[i], y = vb.pre[i];
+        const nx = /^[0-9]+$/.test(x), ny = /^[0-9]+$/.test(y);
+        if (nx && ny) { const d = parseInt(x, 10) - parseInt(y, 10); if (d !== 0) return d; continue; }
+        if (nx !== ny) return nx ? -1 : 1;
+        if (x !== y) return x < y ? -1 : 1;
       }
       return 0;
+    }
+
+    function isPrerelease(v) {
+      return splitVersion(v).pre.length > 0;
+    }
+
+    function versionLabel(v, latestStable, latestBeta) {
+      let html = escapeHtml(v || "-");
+      if (v && v === latestStable) html = '<span class="version-latest">' + html + '</span>';
+      else if (v && v === latestBeta) html = '<span class="version-latest version-beta">' + html + '</span>';
+      else if (isPrerelease(v)) html += ' <span class="version-beta-tag">beta</span>';
+      return '<span style="white-space:nowrap">' + html + '</span>';
     }
 
     function formatDate(dateStr) {
