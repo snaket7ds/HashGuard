@@ -68,75 +68,50 @@ public sealed partial class FirewallPage : Page
     }
 
     /// <summary>
-    /// The row's Blocked box. Ticked: block it (a sensitive program asks first), which also takes it
-    /// off the whitelist. Unticked: unblock it; a flagged program is blocked again once it closes.
+    /// The row's Block / Unblock button. Unblocking a flagged program lasts until it closes;
+    /// blocking part of Windows or HashGuard asks first.
     /// </summary>
-    private async void BlockedBox_Click(object sender, RoutedEventArgs e)
+    private async void RowBlock_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { Tag: FirewallAppViewModel app } box)
+        if ((sender as FrameworkElement)?.Tag is not FirewallAppViewModel app)
         {
             return;
         }
 
         ViewModel.Selected = app;
-        box.IsEnabled = false;
-        try
+        if (app.Blocked)
         {
-            if (box.IsChecked == true)
-            {
-                if (AppServices.Instance.Network.IsSensitive(app.Path) && !await ConfirmSensitiveAsync(app))
-                {
-                    return;
-                }
-
-                if (await ViewModel.BlockAsync(app, alsoInbound: false) is { } error)
-                {
-                    await Tell("Couldn't block the program", error);
-                }
-            }
-            else if (await ViewModel.UnblockAsync(app) is { } error)
+            if (await ViewModel.UnblockAsync(app) is { } error)
             {
                 await Tell("Couldn't unblock the program", error);
             }
+
+            return;
         }
-        finally
+
+        if (AppServices.Instance.Network.IsSensitive(app.Path) && !await ConfirmSensitiveAsync(app))
         {
-            box.IsChecked = app.Blocked; // What Windows Firewall has now, whatever happened.
-            box.IsEnabled = app.IsElevated;
+            return;
+        }
+
+        if (await ViewModel.BlockAsync(app, alsoInbound: false) is { } blockError)
+        {
+            await Tell("Couldn't block the program", blockError);
         }
     }
 
-    /// <summary>
-    /// The row's Whitelisted box. Ticked: always allowed online (unblocked if it was blocked).
-    /// Unticked: off the whitelist, and blocked straight away if it's flagged malicious.
-    /// </summary>
-    private async void WhitelistBox_Click(object sender, RoutedEventArgs e)
+    /// <summary>Whitelist: offered for a program HashGuard blocked by default; always allowed from now on.</summary>
+    private async void RowWhitelist_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { Tag: FirewallAppViewModel app } box)
+        if ((sender as FrameworkElement)?.Tag is not FirewallAppViewModel app)
         {
             return;
         }
 
         ViewModel.Selected = app;
-        box.IsEnabled = false;
-        try
+        if (await ViewModel.WhitelistAsync(app.Path) is { } message)
         {
-            if (box.IsChecked == true)
-            {
-                if (await ViewModel.WhitelistAsync(app.Path) is { } message)
-                {
-                    await Tell("Whitelisted", message);
-                }
-            }
-            else
-            {
-                await ViewModel.RemoveFromWhitelistAsync(app.Path);
-            }
-        }
-        finally
-        {
-            box.IsChecked = app.AllowedByYou;
-            box.IsEnabled = app.IsElevated;
+            await Tell("Whitelisted", message);
         }
     }
 
@@ -160,62 +135,6 @@ public sealed partial class FirewallPage : Page
     }
 
 
-    /// <summary>The whitelist: every program you always allow, with Remove.</summary>
-    private async void ShowWhitelist_Click(object sender, RoutedEventArgs e)
-    {
-        var list = new StackPanel { Spacing = 8, MinWidth = 420 };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Whitelist",
-            CloseButtonText = "Close",
-            Content = new ScrollViewer { Content = list, MaxHeight = 420 },
-        };
-
-        void Fill()
-        {
-            list.Children.Clear();
-            list.Children.Add(new TextBlock
-            {
-                Text = "Always allowed online, even when flagged malicious. Each entry covers that exact file; if the file changes, it's checked again. Programs flagged malicious that aren't here are blocked.",
-                TextWrapping = TextWrapping.WrapWholeWords,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            });
-            var paths = AppServices.Instance.Settings.AutoBlockExceptions
-                .Select(HashGuardLogic.AutoBlockExceptionPath).OfType<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-            if (paths.Count == 0)
-            {
-                list.Children.Add(new TextBlock { Text = "Nothing is whitelisted." });
-            }
-
-            foreach (var path in paths)
-            {
-                var program = HashGuard.App.ViewModels.AllowedProgramView.For(path);
-                var row = new Grid { ColumnSpacing = 8 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var text = new StackPanel();
-                text.Children.Add(new TextBlock { Text = program.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-                text.Children.Add(new TextBlock { Text = program.Path, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] });
-                var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center };
-                remove.Click += async (_, _) =>
-                {
-                    remove.IsEnabled = false;
-                    await ViewModel.RemoveFromWhitelistAsync(path);
-                    Fill();
-                };
-                Grid.SetColumn(remove, 1);
-                row.Children.Add(text);
-                row.Children.Add(remove);
-                list.Children.Add(row);
-            }
-        }
-
-        Fill();
-        await dialog.ShowAsync();
-    }
-
     private void Scan_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.Selected is { } app && File.Exists(app.Path))
@@ -230,30 +149,6 @@ public sealed partial class FirewallPage : Page
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { $"/select,{app.Path}" } });
         }
-    }
-
-    private async void RemoveAll_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "Remove all HashGuard rules?",
-            Content = "Every program HashGuard blocked can connect again. Only rules HashGuard added are removed; your own Windows Firewall rules aren't touched.",
-            PrimaryButtonText = "Remove all",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-        {
-            await Tell("HashGuard rules", await ViewModel.RemoveAllAsync());
-        }
-    }
-
-    private void OpenLog_Click(object sender, RoutedEventArgs e)
-    {
-        var log = AppPaths.GetNetworkActionLogPath();
-        var target = File.Exists(log) ? $"/select,{log}" : AppPaths.GetLogDirectory();
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { target } });
     }
 
     private async Task Tell(string title, string message) =>

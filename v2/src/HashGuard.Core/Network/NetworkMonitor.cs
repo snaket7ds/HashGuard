@@ -268,14 +268,17 @@ public sealed class NetworkMonitor : IDisposable
         Polled?.Invoke();
     }
 
-    /// <summary>Every program seen this session plus every blocked one, online first, then untrusted, then by name.</summary>
+    /// <summary>Every program seen this session plus every blocked and whitelisted one, online first, then untrusted, then by name.</summary>
     public IReadOnlyList<NetworkAppView> Snapshot()
     {
         var settings = readSettings();
         List<string> paths;
         lock (gate)
         {
-            paths = [.. (tracker?.Apps.Select(app => app.Path) ?? []).Concat(blockedPaths).Distinct(StringComparer.OrdinalIgnoreCase)];
+            // Whitelisted programs too, seen this session or not, while their file is still there.
+            var whitelisted = settings.AutoBlockExceptions.Select(HashGuardLogic.AutoBlockExceptionPath).OfType<string>().Where(File.Exists).Select(ActualCase);
+            paths = [.. (tracker?.Apps.Select(app => app.Path) ?? []).Concat(blockedPaths).Concat(whitelisted)
+                .GroupBy(path => path, StringComparer.OrdinalIgnoreCase).Select(group => group.First())];
         }
 
         return [.. paths
@@ -285,6 +288,20 @@ public sealed class NetworkMonitor : IDisposable
             .ThenBy(view => view.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>The path as the file system spells it (whitelist entries are stored in capitals).</summary>
+    private static string ActualCase(string path)
+    {
+        try
+        {
+            return Path.GetDirectoryName(path) is { } folder
+                ? Directory.EnumerateFiles(folder, Path.GetFileName(path)).FirstOrDefault() ?? path
+                : path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return path;
+        }
+    }
     public NetworkAppView View(string path, NetworkMonitorSettings? settings = null)
     {
         settings ??= readSettings();

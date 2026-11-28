@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HashGuard.App.Services;
@@ -39,6 +39,9 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
 
     public string BlockLabel => View.Blocked ? "Unblock" : "Block";
 
+    /// <summary>Whitelist is offered only for a program HashGuard blocked by default: blocked and flagged.</summary>
+    public bool CanWhitelist => View.Blocked && Flagged;
+
     public string BlockHint => !IsElevated
         ? "Run HashGuard as administrator to block or unblock programs"
         : View.Blocked ? "Remove HashGuard's Windows Firewall rule for this program"
@@ -78,6 +81,7 @@ public sealed partial class FirewallAppViewModel(string path) : ObservableObject
         OnPropertyChanged(nameof(AllowedByYou));
         OnPropertyChanged(nameof(Flagged));
         OnPropertyChanged(nameof(UnblockedUntilClosed));
+        OnPropertyChanged(nameof(CanWhitelist));
         OnPropertyChanged(nameof(Online));
         OnPropertyChanged(nameof(BlockLabel));
         OnPropertyChanged(nameof(BlockHint));
@@ -112,6 +116,12 @@ public sealed partial class FirewallViewModel : ObservableObject
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial bool HideTrusted { get; set; }
     [ObservableProperty] public partial bool ShowIdle { get; set; } = true;
+
+    /// <summary>Every blocked program, running or not.</summary>
+    [ObservableProperty] public partial bool ShowBlocked { get; set; } = true;
+
+    /// <summary>Every whitelisted program, running or not.</summary>
+    [ObservableProperty] public partial bool ShowWhitelisted { get; set; } = true;
     [ObservableProperty] public partial string Summary { get; set; } = "";
     [ObservableProperty] public partial string EmptyText { get; set; } = "Watching for connections…";
     [ObservableProperty] public partial bool IsEmpty { get; set; } = true;
@@ -130,6 +140,10 @@ public sealed partial class FirewallViewModel : ObservableObject
     partial void OnHideTrustedChanged(bool value) => _ = RefreshAsync();
 
     partial void OnShowIdleChanged(bool value) => _ = RefreshAsync();
+
+    partial void OnShowBlockedChanged(bool value) => _ = RefreshAsync();
+
+    partial void OnShowWhitelistedChanged(bool value) => _ = RefreshAsync();
 
     public async Task LoadAsync()
     {
@@ -154,13 +168,16 @@ public sealed partial class FirewallViewModel : ObservableObject
             var search = Search.Trim();
             var hideTrusted = HideTrusted;
             var showIdle = ShowIdle;
+            var showBlocked = ShowBlocked;
+            var showWhitelisted = ShowWhitelisted;
             var (views, total, online) = await Task.Run(() =>
             {
                 var all = AppServices.Instance.Network.Snapshot();
                 var shown = all.Where(view =>
                         // Idle = not connected and not open. A blocked program can't connect, so it
                         // counts as active while it's running and as idle once it's closed.
-                        (showIdle || view.Online || (view.Blocked && ProcessCollector.FindRunning(view.Path).Count > 0))
+                        (showIdle || view.Online || (view.Blocked && ProcessCollector.FindRunning(view.Path).Count > 0)
+                            || (showBlocked && view.Blocked) || (showWhitelisted && view.AllowedByYou))
                         && !(hideTrusted && view.TrustedPublisher && !view.Blocked && view.Verdict.Kind is not (NetworkVerdictKind.Malicious or NetworkVerdictKind.Suspicious))
                         && (search.Length == 0
                             || view.Path.Contains(search, StringComparison.OrdinalIgnoreCase)

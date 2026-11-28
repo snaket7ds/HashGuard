@@ -224,6 +224,21 @@ internal static class V2NetworkTests
             Equal(0, monitor.ReblockClosed().Count);
             Equal(0, monitor.BlockMalicious([bad]).Count);
         })),
+        ("Network: whitelisted programs are listed even when not seen this session, with their real name", () => WithTemp(dir =>
+        {
+            var tool = Write(dir, "Tool.exe");
+            var sha = FileHash.Sha256FileAsync(tool).GetAwaiter().GetResult();
+            var cache = new HashCache();
+            cache.Set(new ScanResult(tool, "Tool.exe", "7") { Sha256 = sha, Status = "detected", Malicious = 1 });
+            var none = new List<(string, TcpConnection)>();
+            var exceptions = new List<string> { HashGuardLogic.AutoBlockExceptionKey(tool, sha) }; // Stored in capitals.
+            var (monitor, _) = Monitor(dir, () => none, elevated: true, cache: cache, exceptions: exceptions);
+
+            var listed = monitor.Snapshot().Single();
+            Equal("Tool.exe", listed.Name);
+            True(listed.AllowedByYou);
+            False(listed.Online);
+        })),
         ("Hash cache: loads arriving together share one load, so the cache is never emptied mid-load", () =>
         {
             var cache = new HashCache();

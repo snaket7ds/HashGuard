@@ -30,22 +30,6 @@
             <TextBlock Text="Firewall" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="8,6,0,0" />
-            <DropDownButton Grid.Column="2" AutomationProperties.Name="More firewall actions">
-                <FontIcon Glyph="&#xE712;" FontSize="14" />
-                <DropDownButton.Flyout>
-                    <MenuFlyout Placement="BottomEdgeAlignedRight">
-                        <MenuFlyoutItem Text="Whitelist…" Click="ShowWhitelist_Click">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8FB;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Remove all HashGuard rules…" Click="RemoveAll_Click" IsEnabled="{x:Bind ViewModel.IsElevated, Mode=OneWay}">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Open network log" Click="OpenLog_Click">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                    </MenuFlyout>
-                </DropDownButton.Flyout>
-            </DropDownButton>
         </Grid>
 
         <!-- Notices -->
@@ -66,12 +50,19 @@
                 <ColumnDefinition Width="*" MaxWidth="340" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox MinWidth="180" PlaceholderText="Search programs, publishers or hosts" QueryIcon="Find" TextChanged="Search_TextChanged"
                             AutomationProperties.Name="Search programs" />
             <CheckBox Grid.Column="1" Content="Hide trusted publishers" IsChecked="{x:Bind ViewModel.HideTrusted, Mode=TwoWay}" />
             <CheckBox Grid.Column="2" Content="Show idle" IsChecked="{x:Bind ViewModel.ShowIdle, Mode=TwoWay}" />
+            <!-- Blocked and whitelisted programs, running or not. -->
+            <CheckBox Grid.Column="3" Content="Blocked" IsChecked="{x:Bind ViewModel.ShowBlocked, Mode=TwoWay}"
+                      ToolTipService.ToolTip="Show every blocked program, running or not" />
+            <CheckBox Grid.Column="4" Content="Whitelisted" IsChecked="{x:Bind ViewModel.ShowWhitelisted, Mode=TwoWay}"
+                      ToolTipService.ToolTip="Show every whitelisted program, running or not" />
         </Grid>
 
         <!-- Program list -->
@@ -98,14 +89,12 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <!-- Ticking one unticks the other: blocked programs aren't whitelisted, and the reverse. -->
-                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                    <CheckBox Content="Blocked" MinWidth="0" IsChecked="{x:Bind Blocked, Mode=OneWay}" IsEnabled="{x:Bind IsElevated}"
-                                              Tag="{x:Bind Self}" Click="BlockedBox_Click" ToolTipService.ToolTip="{x:Bind BlockHint, Mode=OneWay}"
-                                              AutomationProperties.Name="Blocked" />
-                                    <CheckBox Content="Whitelisted" MinWidth="0" IsChecked="{x:Bind AllowedByYou, Mode=OneWay}" IsEnabled="{x:Bind IsElevated}"
-                                              Tag="{x:Bind Self}" Click="WhitelistBox_Click" ToolTipService.ToolTip="Always allowed online, even when flagged malicious"
-                                              AutomationProperties.Name="Whitelisted" />
+                                <!-- Not blocked: Block. Blocked: Unblock, plus Whitelist when HashGuard blocked it by default (flagged). -->
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Content="Whitelist" Tag="{x:Bind Self}" Click="RowWhitelist_Click" IsEnabled="{x:Bind IsElevated}"
+                                            Visibility="{x:Bind CanWhitelist, Mode=OneWay}" ToolTipService.ToolTip="Always allow it online, even though it's flagged" />
+                                    <Button MinWidth="84" Tag="{x:Bind Self}" Click="RowBlock_Click" Content="{x:Bind BlockLabel, Mode=OneWay}" IsEnabled="{x:Bind IsElevated}"
+                                            ToolTipService.ToolTip="{x:Bind BlockHint, Mode=OneWay}" AutomationProperties.Name="{x:Bind BlockLabel, Mode=OneWay}" />
                                 </StackPanel>
                                 <Border Width="32" Height="32" CornerRadius="8" VerticalAlignment="Center" Background="{x:Bind local:FirewallPage.ToneTint(Tone), Mode=OneWay}">
                                     <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="15" Foreground="{x:Bind local:FirewallPage.ToneText(Tone), Mode=OneWay}" />
